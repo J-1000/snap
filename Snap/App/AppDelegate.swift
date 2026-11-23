@@ -5,10 +5,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
     private let hotKeyManager = HotKeyManager()
     let captureEngine = CaptureEngine()
-    private var annotationWindow: AnnotationWindow?
+    private var annotationWindows: [ObjectIdentifier: AnnotationWindow] = [:]
     private var captureHUD: CaptureHUD?
     private var pinnedScreenshotWindows: [UUID: PinnedScreenshotWindow] = [:]
-    private var lastCaptureScaleFactor: CGFloat = 1.0
     private var isShowingPermissionAlert = false
     private var pendingTextCapture = false
     private var pendingQRCodeCapture = false
@@ -280,7 +279,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        lastCaptureScaleFactor = scaleFactor
         OutputManager.cacheLastCapture(image, scaleFactor: scaleFactor)
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             CaptureHistoryStore.shared.record(image, scaleFactor: scaleFactor)
@@ -357,13 +355,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return NSPoint(x: x, y: y)
     }
 
-    private func showAnnotationWindow(image: CGImage, scaleFactor: CGFloat, selectionRect: NSRect? = nil) {
+    @discardableResult
+    func showAnnotationWindow(image: CGImage, scaleFactor: CGFloat, selectionRect: NSRect? = nil) -> AnnotationWindow? {
         let targetScreen = selectionRect.flatMap { rect in
             NSScreen.screens.first { $0.frame.intersects(rect) }
         } ?? NSScreen.main ?? NSScreen.screens.first
         guard let screen = targetScreen else {
             OutputManager.showFailure("No display is available for the annotation editor")
-            return
+            return nil
         }
         let editorScaleFactor = AnnotationWindow.fittedScaleFactor(
             for: image,
@@ -393,9 +392,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.onCopy = { [weak self, weak window] in
             guard let self, let window else { return }
             guard let output = self.flattenedOutput(from: window) else { return }
-            if OutputManager.copyToClipboard(output, scaleFactor: self.lastCaptureScaleFactor) {
+            if OutputManager.copyToClipboard(output, scaleFactor: window.captureScaleFactor) {
                 self.confirm("Copied to clipboard")
-                self.dismissAnnotationWindow()
+                self.dismissAnnotationWindow(window)
             } else {
                 OutputManager.showFailure("Copy failed")
             }
@@ -403,9 +402,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.onSave = { [weak self, weak window] in
             guard let self, let window else { return }
             guard let output = self.flattenedOutput(from: window) else { return }
-            if let url = OutputManager.saveToDefaultLocation(output, scaleFactor: self.lastCaptureScaleFactor) {
+            if let url = OutputManager.saveToDefaultLocation(output, scaleFactor: window.captureScaleFactor) {
                 self.confirm("Saved to \(url.lastPathComponent)")
-                self.dismissAnnotationWindow()
+                self.dismissAnnotationWindow(window)
             } else {
                 OutputManager.showFailure("Save failed")
             }
@@ -413,16 +412,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.onSaveAs = { [weak self, weak window] in
             guard let self, let window else { return }
             guard let output = self.flattenedOutput(from: window) else { return }
-            OutputManager.saveWithDialog(output)
+            OutputManager.saveWithDialog(output, scaleFactor: window.captureScaleFactor)
         }
         window.onReverseSearch = { [weak self, weak window] in
             guard let self, let window else { return }
             guard let output = self.flattenedOutput(from: window) else { return }
             if OutputManager.reverseImageSearch(
                 output,
-                scaleFactor: self.lastCaptureScaleFactor
+                scaleFactor: window.captureScaleFactor
             ) {
-                self.dismissAnnotationWindow()
+                self.dismissAnnotationWindow(window)
             } else {
                 OutputManager.showFailure("Reverse image search failed")
             }
@@ -440,13 +439,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let anchor = window.actionToolbar
             picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         }
-        window.onClose = { [weak self] in
-            self?.dismissAnnotationWindow()
+        window.onClose = { [weak self, weak window] in
+            guard let window else { return }
+            self?.dismissAnnotationWindow(window)
         }
 
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        annotationWindow = window
+        annotationWindows[ObjectIdentifier(window)] = window
+        return window
     }
 
     /// Composite the editor's annotations onto the capture (or return the
@@ -456,7 +457,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             OutputManager.showFailure("Could not render the edited screenshot. Your edits are still open.")
             return nil
         }
-        OutputManager.cacheLastCapture(output, scaleFactor: lastCaptureScaleFactor)
+        OutputManager.cacheLastCapture(output, scaleFactor: window.captureScaleFactor)
         return output
     }
 
@@ -470,9 +471,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func dismissAnnotationWindow() {
-        annotationWindow?.orderOut(nil)
-        annotationWindow = nil
+    private func dismissAnnotationWindow(_ window: AnnotationWindow) {
+        window.close()
+        annotationWindows.removeValue(forKey: ObjectIdentifier(window))
     }
 
     @objc func saveScreenshot() {
@@ -486,7 +487,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func saveScreenshotAs() {
         guard let image = OutputManager.lastCapturedImage else { return }
-        OutputManager.saveWithDialog(image)
+        OutputManager.saveWithDialog(image, scaleFactor: OutputManager.lastCapturedScaleFactor)
     }
 
     @objc func pinLastScreenshot() {

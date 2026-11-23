@@ -1,6 +1,7 @@
 import AppKit
 
 final class AnnotationWindow: NSWindow {
+    let captureScaleFactor: CGFloat
     let capturedImage: CGImage
     let annotationView: AnnotationView
     let actionToolbar: ActionToolbar
@@ -56,6 +57,7 @@ final class AnnotationWindow: NSWindow {
         origin: NSPoint
     ) {
         self.capturedImage = image
+        self.captureScaleFactor = captureScaleFactor
         self.annotationView = AnnotationView(image: image, captureScaleFactor: captureScaleFactor)
         self.actionToolbar = ActionToolbar()
         self.editingToolbar = EditingToolbar()

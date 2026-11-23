@@ -162,7 +162,7 @@ final class CaptureHistoryWindowController: NSWindowController {
         })
         row.addArrangedSubview(actionButton(title: "Save As…") { [weak self] in
             guard let self, let image = self.store.image(for: entry) else { return }
-            OutputManager.saveWithDialog(image)
+            OutputManager.saveWithDialog(image, scaleFactor: entry.scaleFactor)
         })
         row.addArrangedSubview(actionButton(title: "Pin") { [weak self] in
             guard let self, let image = self.store.image(for: entry),

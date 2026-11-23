@@ -134,7 +134,7 @@ final class OutputManager {
         }
     }
 
-    static func saveWithDialog(_ image: CGImage) {
+    static func saveWithDialog(_ image: CGImage, scaleFactor: CGFloat) {
         let panel = NSSavePanel()
         let prefs = PreferencesManager.shared
         panel.nameFieldStringValue = FileNaming.defaultFilename(extension: prefs.imageFormat)
@@ -143,7 +143,7 @@ final class OutputManager {
 
         panel.begin { response in
             if response == .OK, let url = panel.url {
-                if OutputManager.saveToFile(image, url: url) {
+                if OutputManager.saveToFile(image, url: url, scaleFactor: scaleFactor) {
                     OutputManager.showNotification(title: "Snap", text: "Saved to \(url.lastPathComponent)")
                 } else {
                     OutputManager.showFailure("Could not save \(url.lastPathComponent)")

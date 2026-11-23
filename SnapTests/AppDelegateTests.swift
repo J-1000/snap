@@ -15,6 +15,36 @@ final class AppDelegateTests: XCTestCase {
         }
     }
 
+    func testOlderEditorSavesAtItsOwnScaleAndClosesIndependently() throws {
+        let prefs = PreferencesManager.shared
+        let oldDirectory = prefs.saveDirectory
+        let oldDownscale = prefs.downscaleRetina
+        let oldFormat = prefs.imageFormat
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            prefs.saveDirectory = oldDirectory
+            prefs.downscaleRetina = oldDownscale
+            prefs.imageFormat = oldFormat
+            try? FileManager.default.removeItem(at: directory)
+        }
+        prefs.saveDirectory = directory
+        prefs.downscaleRetina = true
+        prefs.imageFormat = "png"
+        let delegate = AppDelegate()
+        let image = createTestImage(width: 80, height: 60)
+        let first = try XCTUnwrap(delegate.showAnnotationWindow(image: image, scaleFactor: 2))
+        let second = try XCTUnwrap(delegate.showAnnotationWindow(image: image, scaleFactor: 1))
+        defer { second.onClose?() }
+        first.onSave?()
+        XCTAssertFalse(first.isVisible)
+        XCTAssertTrue(second.isVisible)
+        let saved = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: saved)))
+        XCTAssertEqual(bitmap.pixelsWide, 40)
+        XCTAssertEqual(bitmap.pixelsHigh, 30)
+    }
+
     func testHandleCapturedImageCachesLastImageWithoutUI() {
         let delegate = AppDelegate()
         let image = createTestImage(width: 42, height: 24)
