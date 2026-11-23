@@ -22,7 +22,6 @@ final class ScrollingCaptureTests: XCTestCase {
         let originalArea = PreferencesManager.shared.lastAreaCapture
         defer { PreferencesManager.shared.lastAreaCapture = originalArea }
         engine.onImageCaptured = { result, _, _ in
-            XCTAssertFalse(engine.isActive)
             XCTAssertEqual(result.height, image.height)
             finished.fulfill()
         }
@@ -34,6 +33,7 @@ final class ScrollingCaptureTests: XCTestCase {
         engine.startAreaSelection()
         pending?.resume(returning: image)
         await fulfillment(of: [finished], timeout: 5)
+        XCTAssertFalse(engine.isActive)
         XCTAssertEqual(reads, 2)
     }
 
@@ -46,14 +46,14 @@ final class ScrollingCaptureTests: XCTestCase {
         var scrolls = 0
         var states: [Bool] = []
         var reads = 0
-        var engine: CaptureEngine!
-        engine = CaptureEngine(regionCapture: { _, _ in
+        let readingFrame = expectation(description: "capturing scrolled content")
+        var pending: CheckedContinuation<CGImage, Never>?
+        let engine = CaptureEngine(regionCapture: { _, _ in
             reads += 1
             if reads == 1 { return first }
-            engine.stopScrolling()
-            return next
+            readingFrame.fulfill()
+            return await withCheckedContinuation { pending = $0 }
         }, scroll: { _ in scrolls += 1 })
-        defer { engine = nil }
         let originalArea = PreferencesManager.shared.lastAreaCapture
         defer { PreferencesManager.shared.lastAreaCapture = originalArea }
         engine.onScrollingChanged = { states.append($0) }
@@ -63,6 +63,9 @@ final class ScrollingCaptureTests: XCTestCase {
         }
         engine.startAreaSelection(scrolling: true)
         engine.handleSelectionComplete(rect: CGRect(x: 0, y: 0, width: 120, height: 200), screen: screen)
+        await fulfillment(of: [readingFrame], timeout: 5)
+        engine.stopScrolling()
+        pending?.resume(returning: next)
         await fulfillment(of: [finished], timeout: 5)
         XCTAssertEqual(states, [true, false])
         XCTAssertEqual(scrolls, 1)
