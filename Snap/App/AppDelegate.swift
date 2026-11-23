@@ -267,6 +267,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             recognizeQRCode(in: image)
             return
         }
+        if PreferencesManager.shared.reviewBeforeOutput {
+            if showUI {
+                showAnnotationWindow(image: image, scaleFactor: scaleFactor, selectionRect: selectionRect, requiresApproval: true)
+            }
+            return
+        }
         OutputManager.cacheLastCapture(image, scaleFactor: scaleFactor)
         performAutomaticOutputs(image, scaleFactor: scaleFactor, showUI: showUI)
         if showUI {
@@ -346,7 +352,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @discardableResult
-    func showAnnotationWindow(image: CGImage, scaleFactor: CGFloat, selectionRect: NSRect? = nil) -> AnnotationWindow? {
+    func showAnnotationWindow(image: CGImage, scaleFactor: CGFloat, selectionRect: NSRect? = nil,
+                              requiresApproval: Bool = false) -> AnnotationWindow? {
         let targetScreen = selectionRect.flatMap { rect in
             NSScreen.screens.first { $0.frame.intersects(rect) }
         } ?? NSScreen.main ?? NSScreen.screens.first
@@ -379,6 +386,29 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             origin: origin
         )
 
+        if requiresApproval {
+            window.actionToolbar.onApprove = { [weak self, weak window] in
+                guard let self, let window, window.actionToolbar.onApprove != nil,
+                      let output = self.flattenedOutput(from: window) else { return }
+                window.actionToolbar.onApprove = nil
+                self.configureOutputActions(for: window)
+                self.performAutomaticOutputs(output, scaleFactor: window.captureScaleFactor, showUI: true)
+            }
+        } else {
+            configureOutputActions(for: window)
+        }
+        window.onClose = { [weak self, weak window] in
+            guard let window else { return }
+            self?.dismissAnnotationWindow(window)
+        }
+
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        annotationWindows[ObjectIdentifier(window)] = window
+        return window
+    }
+
+    private func configureOutputActions(for window: AnnotationWindow) {
         window.onCopy = { [weak self, weak window] in
             guard let self, let window else { return }
             guard let output = self.flattenedOutput(from: window) else { return }
@@ -429,15 +459,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             let anchor = window.actionToolbar
             picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
         }
-        window.onClose = { [weak self, weak window] in
-            guard let window else { return }
-            self?.dismissAnnotationWindow(window)
-        }
-
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        annotationWindows[ObjectIdentifier(window)] = window
-        return window
     }
 
     /// Composite the editor's annotations onto the capture (or return the

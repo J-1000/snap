@@ -76,6 +76,65 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
+    func testSensitiveCaptureOnlyPublishesApprovedPixels() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let saves = base.appendingPathComponent("saves")
+        try FileManager.default.createDirectory(at: saves, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = CaptureHistoryStore(directory: base.appendingPathComponent("history"), isEnabled: { true })
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("previous clipboard", forType: .string)
+        let delegate = AppDelegate(historyStore: store, capturePasteboard: board)
+        let prefs = PreferencesManager.shared
+        let prior = (prefs.reviewBeforeOutput, prefs.copyToClipboardAfterCapture, prefs.autoSaveAfterCapture,
+                     prefs.saveDirectory, prefs.imageFormat, prefs.showNotifications)
+        defer {
+            (prefs.reviewBeforeOutput, prefs.copyToClipboardAfterCapture, prefs.autoSaveAfterCapture,
+             prefs.saveDirectory, prefs.imageFormat, prefs.showNotifications) = prior
+        }
+        prefs.reviewBeforeOutput = true
+        prefs.copyToClipboardAfterCapture = true
+        prefs.autoSaveAfterCapture = true
+        prefs.saveDirectory = saves
+        prefs.imageFormat = "png"
+        prefs.showNotifications = false
+        let previous = createTestImage(width: 5, height: 5)
+        OutputManager.cacheLastCapture(previous)
+        let source = createTestImage(width: 50, height: 20)
+        func capture() throws -> AnnotationWindow {
+            delegate.handleCapturedImage(source)
+            return try XCTUnwrap(NSApp.windows.compactMap { $0 as? AnnotationWindow }
+                .first { $0.isVisible && $0.capturedImage === source })
+        }
+        try capture().onClose?()
+        let window = try capture()
+        defer { window.onClose?() }
+        XCTAssertNil(window.onSave)
+        XCTAssertNil(window.onShare)
+        XCTAssertTrue(OutputManager.lastCapturedImage === previous)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: saves.path), [])
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertEqual(board.string(forType: .string), "previous clipboard")
+
+        window.annotationView.annotationManager.add(Annotation(type: .redact,
+            rect: CGRect(x: 0, y: 0, width: 50, height: 20), color: .white))
+        try XCTUnwrap(window.actionToolbar.onApprove)()
+        XCTAssertNil(window.actionToolbar.onApprove)
+        XCTAssertNotNil(window.onSave)
+        XCTAssertEqual(store.entries.count, 1)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: saves, includingPropertiesForKeys: nil).first)
+        let saved = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: file)))
+        let copied = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(board.data(forType: .png))))
+        let history = NSBitmapImageRep(cgImage: try XCTUnwrap(store.image(for: store.entries[0])))
+        let cached = NSBitmapImageRep(cgImage: try XCTUnwrap(OutputManager.lastCapturedImage))
+        for image in [saved, copied, history, cached] {
+            let color = try XCTUnwrap(image.colorAt(x: 10, y: 10)?.usingColorSpace(.sRGB))
+            XCTAssertLessThan(color.blueComponent, 0.01)
+            XCTAssertEqual(color.alphaComponent, 1)
+        }
+    }
+
     func testHandleCapturedImageCachesLastImageWithoutUI() {
         let delegate = AppDelegate()
         let image = createTestImage(width: 42, height: 24)

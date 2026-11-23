@@ -23,7 +23,7 @@ final class PreferencesWindow: NSWindowController {
 
     convenience init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 650),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: 690),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -179,6 +179,13 @@ final class PreferencesWindow: NSWindowController {
             state: prefs.openEditorAfterCapture,
             action: #selector(openEditorToggled)
         )
+        let review = makeCheckbox(
+            title: "Review screenshots before copying, saving, or adding to history",
+            state: prefs.reviewBeforeOutput, action: #selector(reviewToggled(_:))
+        )
+        review.toolTip = "Approve the edited image to run your automatic outputs. Close to discard it."
+        stack.addArrangedSubview(review)
+        openEditorCheckbox.isEnabled = !prefs.reviewBeforeOutput
         stack.addArrangedSubview(openEditorCheckbox)
         return stack
     }
@@ -326,6 +333,11 @@ final class PreferencesWindow: NSWindowController {
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
+    }
+
+    @objc private func reviewToggled(_ sender: NSButton) {
+        prefs.reviewBeforeOutput = sender.state == .on
+        openEditorCheckbox.isEnabled = !prefs.reviewBeforeOutput
     }
 
     @objc private func openEditorToggled() {

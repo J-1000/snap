@@ -21,6 +21,7 @@ final class PreferencesManager {
         static let launchAtLogin = "launchAtLogin"
         static let copyToClipboardAfterCapture = "copyToClipboardAfterCapture"
         static let autoSaveAfterCapture = "autoSaveAfterCapture"
+        static let reviewBeforeOutput = "reviewBeforeOutput"
         static let openEditorAfterCapture = "openEditorAfterCapture"
         static let includeMouseCursor = "includeMouseCursor"
         static let showNotifications = "showNotifications"
@@ -135,6 +136,7 @@ final class PreferencesManager {
             Keys.copyToClipboardAfterCapture: true,
             Keys.autoSaveAfterCapture: false,
             Keys.openEditorAfterCapture: false,
+            Keys.reviewBeforeOutput: false,
             Keys.includeMouseCursor: false,
             Keys.showNotifications: true,
             Keys.lastAnnotationColor: "#FF3B30",
@@ -219,6 +221,11 @@ final class PreferencesManager {
     var autoSaveAfterCapture: Bool {
         get { defaults.bool(forKey: Keys.autoSaveAfterCapture) }
         set { defaults.set(newValue, forKey: Keys.autoSaveAfterCapture) }
+    }
+
+    var reviewBeforeOutput: Bool {
+        get { defaults.bool(forKey: Keys.reviewBeforeOutput) }
+        set { defaults.set(newValue, forKey: Keys.reviewBeforeOutput) }
     }
 
     var openEditorAfterCapture: Bool {

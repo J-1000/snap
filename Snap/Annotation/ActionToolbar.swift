@@ -1,6 +1,17 @@
 import AppKit
 
 final class ActionToolbar: NSView {
+    var onApprove: (() -> Void)? {
+        didSet {
+            approveButton.isHidden = onApprove == nil
+            for button in outputButtons {
+                button.isEnabled = onApprove == nil
+                button.isHidden = onApprove != nil
+            }
+        }
+    }
+    private let approveButton = NSButton()
+    private var outputButtons: [NSButton] = []
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?
     var onSaveAs: (() -> Void)?
@@ -81,6 +92,14 @@ final class ActionToolbar: NSView {
             button.setAccessibilityLabel(button.title)
             button.imagePosition = .imageOnly
         }
+        approveButton.title = "Approve"
+        approveButton.toolTip = "Use this edited screenshot for your enabled outputs"
+        approveButton.bezelStyle = .rounded
+        approveButton.target = self
+        approveButton.action = #selector(approveTapped)
+        approveButton.isHidden = true
+        stack.addArrangedSubview(approveButton)
+        outputButtons = [copyButton, saveButton, saveAsButton, searchButton, printButton, shareButton]
         stack.addArrangedSubview(copyButton)
         stack.addArrangedSubview(saveButton)
         stack.addArrangedSubview(saveAsButton)
@@ -139,6 +158,7 @@ final class ActionToolbar: NSView {
         clearCropButton.isEnabled = hasCrop
     }
 
+    @objc private func approveTapped() { onApprove?() }
     @objc private func copyTapped() { onCopy?() }
     @objc private func saveTapped() { onSave?() }
     @objc private func saveAsTapped() { onSaveAs?() }

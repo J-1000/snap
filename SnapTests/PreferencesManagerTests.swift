@@ -60,6 +60,7 @@ final class PreferencesManagerTests: XCTestCase {
         prefs.areaCaptureShortcut = areaShortcut
         prefs.fullScreenCaptureShortcut = fullScreenShortcut
         prefs.captureHistoryEnabled = true
+        prefs.reviewBeforeOutput = true
 
         // A fresh instance over the same suite must read back the stored values.
         let reloaded = PreferencesManager(defaults: defaults)
@@ -76,6 +77,7 @@ final class PreferencesManagerTests: XCTestCase {
         XCTAssertEqual(reloaded.areaCaptureShortcut, areaShortcut)
         XCTAssertEqual(reloaded.fullScreenCaptureShortcut, fullScreenShortcut)
         XCTAssertTrue(reloaded.captureHistoryEnabled)
+        XCTAssertTrue(reloaded.reviewBeforeOutput)
     }
 
     @MainActor func testSaveDirectoryRoundTrips() {
