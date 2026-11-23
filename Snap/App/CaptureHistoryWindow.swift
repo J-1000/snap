@@ -89,15 +89,14 @@ final class CaptureHistoryWindowController: NSWindowController {
             view.removeFromSuperview()
         }
 
+        clearButton.isEnabled = store.canClear
         guard PreferencesManager.shared.captureHistoryEnabled else {
-            clearButton.isEnabled = false
             entriesStack.addArrangedSubview(messageLabel(
                 "Capture history is off. Enable it in Preferences to keep up to 20 recent captures."
             ))
             return
         }
 
-        clearButton.isEnabled = !store.entries.isEmpty
         guard !store.entries.isEmpty else {
             entriesStack.addArrangedSubview(messageLabel("No captures in history yet."))
             return

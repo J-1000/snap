@@ -103,7 +103,13 @@ final class CaptureHistoryStoreTests: XCTestCase {
         XCTAssertNil(store.record(image, scaleFactor: 1))
         XCTAssertEqual(failures.count, 3)
         XCTAssertNotNil(store.image(for: entry))
+        let reopened = CaptureHistoryStore(directory: directory, fileManager: fs,
+                                           reportFailure: { failures.append($0) }, isEnabled: { false })
+        XCTAssertTrue(reopened.entries.isEmpty)
+        XCTAssertTrue(reopened.canClear)
         fs.refuse = false
+        XCTAssertTrue(reopened.clear())
+        XCTAssertFalse(reopened.canClear)
         XCTAssertTrue(store.clear())
         XCTAssertTrue(store.entries.isEmpty)
     }

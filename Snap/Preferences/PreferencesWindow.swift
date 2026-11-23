@@ -35,6 +35,11 @@ final class PreferencesWindow: NSWindowController {
         setupUI()
     }
 
+    override func showWindow(_ sender: Any?) {
+        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
+        super.showWindow(sender)
+    }
+
     private func setupUI() {
         guard let contentView = window?.contentView else { return }
 
@@ -167,7 +172,7 @@ final class PreferencesWindow: NSWindowController {
 
         clearHistoryButton = NSButton(title: "Clear Capture History…", target: self, action: #selector(clearHistoryTapped))
         clearHistoryButton.bezelStyle = .rounded
-        clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.entries.isEmpty
+        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
         stack.addArrangedSubview(clearHistoryButton)
         return stack
     }
@@ -321,7 +326,7 @@ final class PreferencesWindow: NSWindowController {
             clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
             return
         }
-        clearHistoryButton.isEnabled = enabled && !CaptureHistoryStore.shared.entries.isEmpty
+        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
     }
 
     @objc private func clearHistoryTapped() {

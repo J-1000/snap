@@ -25,6 +25,7 @@ final class CaptureHistoryStore {
     private let indexFilename = "index.json"
 
     private(set) var entries: [CaptureHistoryEntry] = []
+    var canClear: Bool { needsRecovery || !entries.isEmpty }
 
     init(
         directory: URL = CaptureHistoryStore.defaultDirectory,
