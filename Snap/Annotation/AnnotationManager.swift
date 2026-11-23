@@ -329,12 +329,6 @@ final class AnnotationManager {
         let imageBounds = NSRect(x: 0, y: 0, width: image.width, height: image.height)
         let rect = cropRect.standardized.integral.intersection(imageBounds)
         guard rect.width > 0, rect.height > 0 else { return flattened }
-        let bottomLeftRect = CGRect(
-            x: rect.minX,
-            y: CGFloat(image.height) - rect.maxY,
-            width: rect.width,
-            height: rect.height
-        )
-        return flattened.cropping(to: bottomLeftRect) ?? flattened
+        return flattened.cropping(to: rect)
     }
 }

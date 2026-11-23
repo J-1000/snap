@@ -38,8 +38,7 @@ final class AnnotationRenderingTests: XCTestCase {
             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let flippedY = height - 1 - y // context is bottom-left origin
-        let offset = (flippedY * width + x) * 4
+        let offset = (y * width + x) * 4
         return (data[offset], data[offset + 1], data[offset + 2], data[offset + 3])
     }
 
