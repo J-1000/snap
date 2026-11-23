@@ -31,14 +31,14 @@ final class AnnotationRenderingTests: XCTestCase {
     private func pixel(_ image: CGImage, x: Int, y: Int) -> (UInt8, UInt8, UInt8, UInt8) {
         let width = image.width
         let height = image.height
-        var data = [UInt8](repeating: 0, count: width * height * 4)
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
         let ctx = CGContext(
-            data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
             space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let offset = (y * width + x) * 4
+        let data = ctx.data!.assumingMemoryBound(to: UInt8.self)
+        let offset = y * ctx.bytesPerRow + x * 4
         return (data[offset], data[offset + 1], data[offset + 2], data[offset + 3])
     }
 
