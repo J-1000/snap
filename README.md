@@ -60,7 +60,7 @@ xcodegen generate
 xcodebuild -project Snap.xcodeproj -scheme Snap -configuration Debug build
 ```
 
-Development uses Xcode 26.6, Swift 6, and XcodeGen 2.46 or later.
+Development uses Xcode 26.6, Swift 6, and XcodeGen 2.48.0 (the version pinned in CI).
 
 The app bundle is output to `~/Library/Developer/Xcode/DerivedData/Snap-*/Build/Products/Debug/Snap.app`.
 

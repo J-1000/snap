@@ -24,10 +24,10 @@ jobs:
       - name: Select Xcode 26.6
         run: sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
 
-      - name: Install XcodeGen 2.46
+      - name: Install XcodeGen 2.48.0
         run: |
           curl --fail --location --retry 3 \
-            https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip \
             --output "$RUNNER_TEMP/xcodegen.zip"
           ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP"
           test -x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
