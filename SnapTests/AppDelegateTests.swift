@@ -45,6 +45,37 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertEqual(bitmap.pixelsHigh, 30)
     }
 
+    func testSaveIncludesCaptionStillInFieldEditor() throws {
+        let delegate = AppDelegate()
+        let image = createTestImage(width: 240, height: 120)
+        let window = try XCTUnwrap(delegate.showAnnotationWindow(image: image, scaleFactor: 1))
+        defer { window.onClose?() }
+        let canvas = window.annotationView
+        canvas.currentTool = .text
+        canvas.currentColor = .white
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: canvas.convert(NSPoint(x: 20, y: 80), to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+        ))
+        canvas.mouseDown(with: click)
+        let fieldEditor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        fieldEditor.insertText("Visible caption", replacementRange: fieldEditor.selectedRange())
+        let prefs = PreferencesManager.shared
+        let previousDirectory = prefs.saveDirectory
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            prefs.saveDirectory = previousDirectory
+            try? FileManager.default.removeItem(at: directory)
+        }
+        prefs.saveDirectory = directory
+        window.actionToolbar.onSave?()
+        XCTAssertEqual(canvas.annotationManager.annotations.map(\.text), ["Visible caption"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path).count, 1)
+        XCTAssertFalse(window.isVisible)
+    }
+
     func testHandleCapturedImageCachesLastImageWithoutUI() {
         let delegate = AppDelegate()
         let image = createTestImage(width: 42, height: 24)

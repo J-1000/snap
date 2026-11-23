@@ -189,7 +189,8 @@ final class AnnotationWindow: NSWindow {
     }
 
     func outputImage() -> CGImage? {
-        annotationView.annotationManager.composite(
+        annotationView.commitActiveText()
+        return annotationView.annotationManager.composite(
             onto: capturedImage,
             croppedTo: annotationView.cropRect
         )

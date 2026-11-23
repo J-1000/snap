@@ -573,9 +573,9 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
         activeTextField = textField
     }
 
-    private func commitActiveText() {
+    func commitActiveText() {
         guard let textField = activeTextField, let insertionPoint = textInsertionPoint else { return }
-        let text = textField.stringValue
+        let text = textField.currentEditor()?.string ?? textField.stringValue
         if !text.isEmpty {
             let annotation = Annotation(
                 type: .text,
