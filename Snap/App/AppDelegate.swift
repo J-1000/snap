@@ -15,6 +15,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var isPresentingWindowPicker = false
     private var uiTestingPreferencesWindow: PreferencesWindow?
 
+    private var historyStore: CaptureHistoryStore?
+    private let capturePasteboard: NSPasteboard
+
+    init(historyStore: CaptureHistoryStore? = nil, capturePasteboard: NSPasteboard = .general) {
+        self.historyStore = historyStore
+        self.capturePasteboard = capturePasteboard
+        super.init()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         if launchUITestingSurfaceIfRequested() {
             return
@@ -26,6 +35,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        historyStore = .shared
         statusBarController = StatusBarController()
         captureEngine.onScrollingChanged = { [weak self] active in
             self?.statusBarController?.setScrolling(active)
@@ -258,14 +268,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         OutputManager.cacheLastCapture(image, scaleFactor: scaleFactor)
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-            CaptureHistoryStore.shared.record(image, scaleFactor: scaleFactor)
+        performAutomaticOutputs(image, scaleFactor: scaleFactor, showUI: showUI)
+        if showUI {
+            if PreferencesManager.shared.openEditorAfterCapture {
+                showAnnotationWindow(image: image, scaleFactor: scaleFactor, selectionRect: selectionRect)
+            } else {
+                // Otherwise show the post-capture HUD so the shot and the editor
+                // are always reachable, even after an automatic copy/save.
+                showCaptureHUD(image: image, scaleFactor: scaleFactor, selectionRect: selectionRect)
+            }
         }
+    }
+
+    private func performAutomaticOutputs(_ image: CGImage, scaleFactor: CGFloat, showUI: Bool) {
+        historyStore?.record(image, scaleFactor: scaleFactor)
         let prefs = PreferencesManager.shared
         var automaticConfirmations: [String] = []
 
         if prefs.copyToClipboardAfterCapture {
-            if OutputManager.copyToClipboard(image, scaleFactor: scaleFactor) {
+            if OutputManager.copyToClipboard(image, scaleFactor: scaleFactor, pasteboard: capturePasteboard) {
                 automaticConfirmations.append("Copied to clipboard")
             } else if showUI {
                 OutputManager.showFailure("Copy failed")
@@ -281,15 +302,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if showUI, !automaticConfirmations.isEmpty {
             confirm(automaticConfirmations.joined(separator: " • "))
-        }
-        if showUI {
-            if prefs.openEditorAfterCapture {
-                showAnnotationWindow(image: image, scaleFactor: scaleFactor, selectionRect: selectionRect)
-            } else {
-                // Otherwise show the post-capture HUD so the shot and the editor
-                // are always reachable, even after an automatic copy/save.
-                showCaptureHUD(image: image, scaleFactor: scaleFactor, selectionRect: selectionRect)
-            }
         }
     }
 

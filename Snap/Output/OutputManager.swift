@@ -28,8 +28,7 @@ final class OutputManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + retentionInterval, execute: item)
     }
 
-    static func copyToClipboard(_ image: CGImage, scaleFactor: CGFloat? = nil) -> Bool {
-        let pasteboard = NSPasteboard.general
+    static func copyToClipboard(_ image: CGImage, scaleFactor: CGFloat? = nil, pasteboard: NSPasteboard = .general) -> Bool {
         pasteboard.clearContents()
 
         let outputImage = downscaledImageIfNeeded(image, scaleFactor: scaleFactor)
