@@ -68,7 +68,6 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         config.capturesAudio = false
         config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
         config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.backgroundColor = options.background.color
 
         if #available(macOS 14.0, *) {
             config.width = Int((filter.contentRect.width * CGFloat(filter.pointPixelScale)).rounded())
@@ -82,9 +81,6 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         }
 
         let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
-        if let name = colorSpace.name {
-            config.colorSpaceName = name
-        }
         return try await capturer.capture(
             filter: filter,
             config: config,
@@ -164,9 +160,6 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         let colorSpace = screen.colorSpace?.cgColorSpace
             ?? CGColorSpace(name: CGColorSpace.displayP3)
             ?? CGColorSpaceCreateDeviceRGB()
-        if let name = colorSpace.name {
-            config.colorSpaceName = name
-        }
         config.pixelFormat = kCVPixelFormatType_32BGRA
 
         return try await capture(
@@ -184,6 +177,14 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         colorSpace: CGColorSpace,
         windowOptions: WindowCaptureOptions?
     ) async throws -> CGImage {
+        // ScreenCaptureKit declares both configuration properties as assign.
+        // Keep their owners alive while the asynchronous API uses the configuration.
+        let colorSpaceName = colorSpace.name
+        let backgroundColor = windowOptions?.background.color
+        if let colorSpaceName { config.colorSpaceName = colorSpaceName }
+        if let backgroundColor { config.backgroundColor = backgroundColor }
+        defer { withExtendedLifetime((colorSpaceName, backgroundColor)) {} }
+
         #if arch(arm64)
         if #available(macOS 26.0, *), PreferencesManager.shared.captureHDR {
             let screenshotConfig = SCScreenshotConfiguration()
