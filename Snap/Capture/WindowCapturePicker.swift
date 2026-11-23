@@ -53,9 +53,8 @@ enum WindowCapturePicker {
 
         let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 92))
         let windowPopup = NSPopUpButton(frame: NSRect(x: 0, y: 62, width: 360, height: 26))
-        for window in candidates {
-            windowPopup.addItem(withTitle: displayName(for: window))
-        }
+        windowPopup.menu = windowMenu(for: candidates.map { (displayName(for: $0), $0) })
+        windowPopup.selectItem(at: 0)
         windowPopup.setAccessibilityLabel("Window to capture")
 
         let shadowButton = NSButton(checkboxWithTitle: "Include window shadow", target: nil, action: nil)
@@ -80,7 +79,7 @@ enum WindowCapturePicker {
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
 
-        let index = max(windowPopup.indexOfSelectedItem, 0)
+        guard let selectedWindow = windowPopup.selectedItem?.representedObject as? SCWindow else { return nil }
         let background = WindowCaptureBackground.allCases.first {
             $0.title == backgroundPopup.titleOfSelectedItem
         } ?? .transparent
@@ -90,7 +89,24 @@ enum WindowCapturePicker {
         )
         PreferencesManager.shared.windowCaptureIncludesShadow = options.includesShadow
         PreferencesManager.shared.windowCaptureBackground = options.background.rawValue
-        return WindowCaptureSelection(window: candidates[index], options: options)
+        return WindowCaptureSelection(window: selectedWindow, options: options)
+    }
+
+    static func windowMenu(for entries: [(title: String, window: AnyObject)]) -> NSMenu {
+        let counts = entries.reduce(into: [String: Int]()) { $0[$1.title, default: 0] += 1 }
+        var occurrences: [String: Int] = [:]
+        let menu = NSMenu()
+        for entry in entries {
+            occurrences[entry.title, default: 0] += 1
+            var title = entry.title
+            if let count = counts[title], count > 1 {
+                title += " (\(occurrences[entry.title, default: 1]) of \(count))"
+            }
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.representedObject = entry.window
+            menu.addItem(item)
+        }
+        return menu
     }
 
     static func displayName(for window: SCWindow) -> String {

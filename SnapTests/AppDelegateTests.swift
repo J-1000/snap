@@ -4,6 +4,17 @@ import XCTest
 @MainActor
 final class AppDelegateTests: XCTestCase {
 
+    func testSameTitleWindowsKeepTheirIdentitiesInThePicker() {
+        let windows = [NSObject(), NSObject(), NSObject()]
+        let popup = NSPopUpButton()
+        popup.menu = WindowCapturePicker.windowMenu(for: Array(zip(["A", "A", "B"], windows)))
+        XCTAssertEqual(popup.itemTitles, ["A (1 of 2)", "A (2 of 2)", "B"])
+        for index in windows.indices {
+            popup.selectItem(at: index)
+            XCTAssertTrue(popup.selectedItem?.representedObject as? NSObject === windows[index])
+        }
+    }
+
     func testHandleCapturedImageCachesLastImageWithoutUI() {
         let delegate = AppDelegate()
         let image = createTestImage(width: 42, height: 24)
