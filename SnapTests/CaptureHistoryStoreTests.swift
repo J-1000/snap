@@ -56,6 +56,23 @@ final class CaptureHistoryStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.entries.map(\.pixelWidth), [30, 20])
     }
 
+    func testMissingOrCorruptIndexDoesNotRetainUnlistedPNGs() throws {
+        let index = directory.appendingPathComponent("index.json")
+        for corrupt in [false, true] {
+            let store = CaptureHistoryStore(directory: directory, maximumEntryCount: 2, isEnabled: { true })
+            store.record(makeImage(width: 12, height: 8), scaleFactor: 1)
+            if corrupt {
+                try Data("incomplete".utf8).write(to: index)
+            } else {
+                try FileManager.default.removeItem(at: index)
+            }
+            let reopened = CaptureHistoryStore(directory: directory, maximumEntryCount: 2, isEnabled: { true })
+            reopened.record(makeImage(width: 16, height: 10), scaleFactor: 1)
+            let pngs = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".png") }
+            XCTAssertEqual(pngs, reopened.entries.map(\.filename))
+        }
+    }
+
     func testRemoveAndClearDeleteStoredEntries() {
         let store = CaptureHistoryStore(directory: directory, isEnabled: { true })
         let first = store.record(makeImage(width: 10, height: 10), scaleFactor: 1)!

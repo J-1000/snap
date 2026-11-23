@@ -92,14 +92,34 @@ final class CaptureHistoryStore {
 
     private func loadIndex() {
         let indexURL = directory.appendingPathComponent(indexFilename)
-        guard let data = try? Data(contentsOf: indexURL),
-              let decoded = try? JSONDecoder().decode([CaptureHistoryEntry].self, from: data) else {
+        guard fileManager.fileExists(atPath: directory.path) else { return }
+        do {
+            var decoded: [CaptureHistoryEntry] = []
+            if fileManager.fileExists(atPath: indexURL.path) {
+                let data = try Data(contentsOf: indexURL)
+                decoded = (try? JSONDecoder().decode([CaptureHistoryEntry].self, from: data)) ?? []
+            }
+            let files = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            let filenames = Set(files.map(\.lastPathComponent))
+            var seen = Set<UUID>()
+            entries = decoded.filter {
+                $0.filename == "\($0.id.uuidString).png" && filenames.contains($0.filename)
+                    && seen.insert($0.id).inserted
+            }
+            let indexed = Set(entries.map(\.filename))
+            // A crash between writing the PNG and replacing index.json can leave
+            // an unlisted capture. Only prune filenames owned by this store.
+            for file in files where file.pathExtension == "png"
+                && UUID(uuidString: file.deletingPathExtension().lastPathComponent) != nil
+                && !indexed.contains(file.lastPathComponent) {
+                try fileManager.removeItem(at: file)
+            }
+        } catch {
+            NSLog("Snap: Could not reconcile capture history: \(error.localizedDescription)")
             return
         }
-        entries = decoded.filter {
-            fileManager.fileExists(atPath: directory.appendingPathComponent($0.filename).path)
-        }
         trimIfNeeded()
+        persistIndex()
     }
 
     private func trimIfNeeded() {
