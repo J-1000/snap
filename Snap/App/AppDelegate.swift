@@ -392,7 +392,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         window.onCopy = { [weak self, weak window] in
             guard let self, let window else { return }
-            let output = self.flattenedOutput(from: window)
+            guard let output = self.flattenedOutput(from: window) else { return }
             if OutputManager.copyToClipboard(output, scaleFactor: self.lastCaptureScaleFactor) {
                 self.confirm("Copied to clipboard")
                 self.dismissAnnotationWindow()
@@ -402,7 +402,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.onSave = { [weak self, weak window] in
             guard let self, let window else { return }
-            let output = self.flattenedOutput(from: window)
+            guard let output = self.flattenedOutput(from: window) else { return }
             if let url = OutputManager.saveToDefaultLocation(output, scaleFactor: self.lastCaptureScaleFactor) {
                 self.confirm("Saved to \(url.lastPathComponent)")
                 self.dismissAnnotationWindow()
@@ -412,12 +412,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.onSaveAs = { [weak self, weak window] in
             guard let self, let window else { return }
-            OutputManager.saveWithDialog(self.flattenedOutput(from: window))
+            guard let output = self.flattenedOutput(from: window) else { return }
+            OutputManager.saveWithDialog(output)
         }
         window.onReverseSearch = { [weak self, weak window] in
             guard let self, let window else { return }
+            guard let output = self.flattenedOutput(from: window) else { return }
             if OutputManager.reverseImageSearch(
-                self.flattenedOutput(from: window),
+                output,
                 scaleFactor: self.lastCaptureScaleFactor
             ) {
                 self.dismissAnnotationWindow()
@@ -427,11 +429,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.onPrint = { [weak self, weak window] in
             guard let self, let window else { return }
-            _ = OutputManager.printImage(self.flattenedOutput(from: window))
+            guard let output = self.flattenedOutput(from: window) else { return }
+            _ = OutputManager.printImage(output)
         }
         window.onShare = { [weak self, weak window] in
             guard let self, let window else { return }
-            let output = self.flattenedOutput(from: window)
+            guard let output = self.flattenedOutput(from: window) else { return }
             let nsImage = NSImage(cgImage: output, size: NSSize(width: output.width, height: output.height))
             let picker = NSSharingServicePicker(items: [nsImage])
             let anchor = window.actionToolbar
@@ -448,8 +451,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Composite the editor's annotations onto the capture (or return the
     /// capture unchanged) and refresh the last-capture cache once.
-    private func flattenedOutput(from window: AnnotationWindow) -> CGImage {
-        let output = window.outputImage()
+    private func flattenedOutput(from window: AnnotationWindow) -> CGImage? {
+        guard let output = window.outputImage() else {
+            OutputManager.showFailure("Could not render the edited screenshot. Your edits are still open.")
+            return nil
+        }
         OutputManager.cacheLastCapture(output, scaleFactor: lastCaptureScaleFactor)
         return output
     }

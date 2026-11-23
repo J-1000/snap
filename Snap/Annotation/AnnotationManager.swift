@@ -139,10 +139,15 @@ final class AnnotationManager {
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
-    func render(in context: CGContext, size: NSSize, sourceImage: CGImage? = nil) {
+    @discardableResult
+    func render(in context: CGContext, size: NSSize, sourceImage: CGImage? = nil) -> Bool {
+        var complete = true
         for annotation in annotations {
-            renderAnnotation(annotation, in: context, size: size, sourceImage: sourceImage)
+            if !renderAnnotation(annotation, in: context, size: size, sourceImage: sourceImage) {
+                complete = false
+            }
         }
+        return complete
     }
 
     /// Render a single annotation — used for the in-progress drag preview so it
@@ -151,7 +156,8 @@ final class AnnotationManager {
         renderAnnotation(annotation, in: context, size: size, sourceImage: sourceImage)
     }
 
-    private func renderAnnotation(_ annotation: Annotation, in context: CGContext, size: NSSize, sourceImage: CGImage? = nil) {
+    @discardableResult
+    private func renderAnnotation(_ annotation: Annotation, in context: CGContext, size: NSSize, sourceImage: CGImage? = nil) -> Bool {
         switch annotation.type {
         case .rectangle:
             context.setStrokeColor(annotation.color.cgColor)
@@ -162,7 +168,7 @@ final class AnnotationManager {
             context.setLineWidth(annotation.lineWidth)
             context.strokeEllipse(in: annotation.rect)
         case .line:
-            guard let start = annotation.startPoint, let end = annotation.endPoint else { return }
+            guard let start = annotation.startPoint, let end = annotation.endPoint else { return false }
             context.setStrokeColor(annotation.color.cgColor)
             context.setLineWidth(annotation.lineWidth)
             context.beginPath()
@@ -170,7 +176,7 @@ final class AnnotationManager {
             context.addLine(to: end)
             context.strokePath()
         case .arrow:
-            guard let start = annotation.startPoint, let end = annotation.endPoint else { return }
+            guard let start = annotation.startPoint, let end = annotation.endPoint else { return false }
             context.setStrokeColor(annotation.color.cgColor)
             context.setFillColor(annotation.color.cgColor)
             context.setLineWidth(annotation.lineWidth)
@@ -180,7 +186,7 @@ final class AnnotationManager {
             context.strokePath()
             drawArrowhead(in: context, from: start, to: end, size: max(10, annotation.lineWidth * 5))
         case .freehand:
-            guard let points = annotation.points, points.count >= 2 else { return }
+            guard let points = annotation.points, points.count >= 2 else { return false }
             context.setStrokeColor(annotation.color.cgColor)
             context.setLineWidth(annotation.lineWidth)
             context.setLineCap(.round)
@@ -192,7 +198,7 @@ final class AnnotationManager {
             }
             context.strokePath()
         case .text:
-            guard let text = annotation.text, let fontSize = annotation.fontSize else { return }
+            guard let text = annotation.text, let fontSize = annotation.fontSize else { return false }
             let font = NSFont.systemFont(ofSize: fontSize)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font,
@@ -205,14 +211,14 @@ final class AnnotationManager {
             attrString.draw(at: annotation.rect.origin)
             NSGraphicsContext.restoreGraphicsState()
         case .blur:
-            renderBlur(annotation, in: context, sourceImage: sourceImage)
+            return renderBlur(annotation, in: context, sourceImage: sourceImage)
         case .redact:
             // Redactions must remain fully opaque in every output format. Do
             // not derive this color from the annotation palette or source.
             context.setFillColor(NSColor.black.cgColor)
             context.fill(annotation.rect.integral)
         case .stepBadge:
-            guard let text = annotation.text else { return }
+            guard let text = annotation.text else { return false }
             context.setFillColor(annotation.color.cgColor)
             context.fillEllipse(in: annotation.rect)
             let fontSize = annotation.fontSize ?? annotation.rect.height * 0.55
@@ -232,6 +238,7 @@ final class AnnotationManager {
             attrString.draw(at: origin)
             NSGraphicsContext.restoreGraphicsState()
         }
+        return true
     }
 
     private func drawArrowhead(in context: CGContext, from start: CGPoint, to end: CGPoint, size: CGFloat) {
@@ -255,15 +262,15 @@ final class AnnotationManager {
         context.fillPath()
     }
 
-    private func renderBlur(_ annotation: Annotation, in context: CGContext, sourceImage: CGImage?) {
-        guard let sourceImage else { return }
+    private func renderBlur(_ annotation: Annotation, in context: CGContext, sourceImage: CGImage?) -> Bool {
+        guard let sourceImage else { return false }
         let bounds = CGRect(x: 0, y: 0, width: sourceImage.width, height: sourceImage.height)
         let rect = annotation.rect.integral.intersection(bounds)
-        guard !rect.isEmpty else { return }
+        guard !rect.isEmpty else { return true }
         // Start opaque even when filtering cannot produce a preview.
         context.setFillColor(NSColor.black.cgColor)
         context.fill(rect)
-        guard let crop = sourceImage.cropping(to: rect) else { return }
+        guard let crop = sourceImage.cropping(to: rect) else { return false }
 
         var input = CIImage(cgImage: crop)
         let redactions = annotations.filter { $0.type == .redact }
@@ -277,7 +284,7 @@ final class AnnotationManager {
         let filtered = input.clampedToExtent().applyingFilter("CIPixellate", parameters: [
             kCIInputScaleKey: max(max(rect.width, rect.height) / 10, 2)
         ])
-        guard let patch = Self.ciContext.createCGImage(filtered, from: input.extent) else { return }
+        guard let patch = Self.ciContext.createCGImage(filtered, from: input.extent) else { return false }
 
         context.saveGState()
         context.translateBy(x: rect.minX, y: rect.maxY)
@@ -285,6 +292,7 @@ final class AnnotationManager {
         context.draw(patch, in: CGRect(origin: .zero, size: rect.size))
         context.restoreGState()
         for mask in redactions { context.fill(mask) }
+        return true
     }
 
     /// Composites annotations onto a CGImage, returning a new image.
@@ -316,7 +324,7 @@ final class AnnotationManager {
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
 
-        render(in: context, size: NSSize(width: width, height: height), sourceImage: image)
+        guard render(in: context, size: NSSize(width: width, height: height), sourceImage: image) else { return nil }
 
         let result = context.makeImage()
         compositeCache = result
@@ -330,7 +338,7 @@ final class AnnotationManager {
         guard let cropRect else { return flattened }
         let imageBounds = NSRect(x: 0, y: 0, width: image.width, height: image.height)
         let rect = cropRect.standardized.integral.intersection(imageBounds)
-        guard rect.width > 0, rect.height > 0 else { return flattened }
+        guard !rect.isNull, !rect.isEmpty else { return nil }
         return flattened.cropping(to: rect)
     }
 }

@@ -186,11 +186,11 @@ final class AnnotationWindow: NSWindow {
         seedAnnotationStyle()
     }
 
-    func outputImage() -> CGImage {
+    func outputImage() -> CGImage? {
         annotationView.annotationManager.composite(
             onto: capturedImage,
             croppedTo: annotationView.cropRect
-        ) ?? capturedImage
+        )
     }
 
     private func zoom(by factor: CGFloat) {

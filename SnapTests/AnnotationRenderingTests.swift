@@ -85,6 +85,14 @@ final class AnnotationRenderingTests: XCTestCase {
         XCTAssertEqual(upper.3, 255)
     }
 
+    func testFailedAnnotationOrCropDoesNotExportOriginal() {
+        let source = whiteImage(width: 40, height: 40)
+        let manager = AnnotationManager()
+        XCTAssertNil(manager.composite(onto: source, croppedTo: CGRect(x: 100, y: 100, width: 10, height: 10)))
+        manager.add(Annotation(type: .line, rect: .zero, color: .black))
+        XCTAssertNil(manager.composite(onto: source))
+    }
+
     func testEmptyManagerReturnsSource() {
         let source = whiteImage(width: 10, height: 10)
         let output = AnnotationManager().composite(onto: source)
