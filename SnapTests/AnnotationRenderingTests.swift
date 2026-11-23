@@ -93,6 +93,91 @@ final class AnnotationRenderingTests: XCTestCase {
         XCTAssertNil(manager.composite(onto: source))
     }
 
+    @MainActor
+    func testEditorRedactBlurCropAndSaveMatchesPreview() throws {
+        let width = 180, height = 120
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 60, width: width, height: 60))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 14),
+                                                     .foregroundColor: NSColor.white]
+        ("PRIVATE" as NSString).draw(at: CGPoint(x: 12, y: 87), withAttributes: attrs)
+        ("PIXELATE" as NSString).draw(at: CGPoint(x: 90, y: 87), withAttributes: attrs)
+        NSGraphicsContext.restoreGraphicsState()
+        let source = try XCTUnwrap(ctx.makeImage())
+        let delegate = AppDelegate()
+        let window = try XCTUnwrap(delegate.showAnnotationWindow(image: source, scaleFactor: 1))
+        defer { window.onClose?() }
+        let canvas = window.annotationView
+        func drag(from start: CGPoint, to end: CGPoint) throws {
+            for (type, p) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+                let location = canvas.convert(CGPoint(x: p.x, y: CGFloat(height) - p.y), to: nil)
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                    clickCount: 1, pressure: 1))
+                switch type {
+                case .leftMouseDown: canvas.mouseDown(with: event)
+                case .leftMouseDragged: canvas.mouseDragged(with: event)
+                default: canvas.mouseUp(with: event)
+                }
+            }
+        }
+        canvas.currentTool = .redact
+        try drag(from: CGPoint(x: 8, y: 8), to: CGPoint(x: 78, y: 40))
+        canvas.currentTool = .blur
+        try drag(from: CGPoint(x: 80, y: 8), to: CGPoint(x: 174, y: 40))
+        window.actionToolbar.onCrop?()
+        try drag(from: CGPoint(x: 3, y: 5), to: CGPoint(x: 177, y: 83))
+        let rep = try XCTUnwrap(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+        canvas.cacheDisplay(in: canvas.bounds, to: rep)
+        let preview = try XCTUnwrap(rep.cgImage)
+
+        let prefs = PreferencesManager.shared
+        let previous = (prefs.saveDirectory, prefs.imageFormat)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            (prefs.saveDirectory, prefs.imageFormat) = previous
+            try? FileManager.default.removeItem(at: directory)
+        }
+        prefs.saveDirectory = directory
+        prefs.imageFormat = "png"
+        window.actionToolbar.onSave?()
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        XCTAssertEqual(files.count, 1)
+        let png = try XCTUnwrap(CGImageSourceCreateWithURL(try XCTUnwrap(files.first) as CFURL, nil))
+        let saved = try XCTUnwrap(CGImageSourceCreateImageAtIndex(png, 0, nil))
+        XCTAssertEqual(saved.width, 174)
+        XCTAssertEqual(saved.height, 78)
+        for (x, y, expected) in [(20, 20, [0, 0, 0]), (165, 25, [255, 0, 0]), (10, 72, [0, 0, 255])] {
+            let a = pixel(saved, x: x - 3, y: y - 5)
+            let b = pixel(preview, x: x * preview.width / width, y: y * preview.height / height)
+            for (actual, wanted) in zip([a.0, a.1, a.2], expected) { XCTAssertEqual(Int(actual), wanted, accuracy: 2) }
+            // AppKit may color-match the display preview.
+            for (actual, wanted) in zip([b.0, b.1, b.2], expected) { XCTAssertEqual(Int(actual), wanted, accuracy: 60) }
+        }
+        // The white lettering must actually be obscured, even when the patch samples the correct rows.
+        let original = NSBitmapImageRep(cgImage: source)
+        let result = NSBitmapImageRep(cgImage: saved)
+        var changedLabelPixel = false
+        for y in 12..<38 {
+            for x in 90..<160 {
+                let before = original.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                let after = result.colorAt(x: x - 3, y: y - 5)?.usingColorSpace(.sRGB)
+                if let before, let after, before.greenComponent - after.greenComponent > 0.25 {
+                    changedLabelPixel = true
+                }
+            }
+        }
+        XCTAssertTrue(changedLabelPixel)
+    }
+
     func testEmptyManagerReturnsSource() {
         let source = whiteImage(width: 10, height: 10)
         let output = AnnotationManager().composite(onto: source)
