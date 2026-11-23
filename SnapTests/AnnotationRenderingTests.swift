@@ -61,6 +61,17 @@ final class AnnotationRenderingTests: XCTestCase {
         XCTAssertGreaterThan(corner.2, 230)
     }
 
+    @MainActor
+    func testEditorShowsTheSameTopAndBottomAsTheCapture() throws {
+        let source = stripedImage(width: 40, height: 40)
+        let view = AnnotationView(image: source)
+        let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let preview = try XCTUnwrap(rep.cgImage)
+        XCTAssertGreaterThan(pixel(preview, x: 10, y: 2).0, 200)
+        XCTAssertGreaterThan(pixel(preview, x: 10, y: preview.height - 3).2, 200)
+    }
+
     func testEmptyManagerReturnsSource() {
         let source = whiteImage(width: 10, height: 10)
         let output = AnnotationManager().composite(onto: source)

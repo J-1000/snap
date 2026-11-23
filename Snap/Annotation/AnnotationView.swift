@@ -80,11 +80,8 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
 
-        // Captured image, flipped to a top-left origin.
-        context.saveGState()
-        applyTopLeftFlip(context)
-        context.draw(image, in: NSRect(origin: .zero, size: bounds.size))
-        context.restoreGState()
+        // The unflipped AppKit context already draws CGImages upright.
+        context.draw(image, in: bounds)
 
         // Committed annotations plus the in-progress drag preview, rendered
         // through the same path so the preview and final output can't drift.
