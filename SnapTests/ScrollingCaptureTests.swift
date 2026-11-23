@@ -37,6 +37,37 @@ final class ScrollingCaptureTests: XCTestCase {
         XCTAssertEqual(reads, 2)
     }
 
+    func testStopReturnsTheFramesCollectedWithoutScrollingAgain() async throws {
+        let document = makeDocumentImage(width: 120, height: 360)
+        let first = try XCTUnwrap(document.cropping(to: CGRect(x: 0, y: 0, width: 120, height: 200)))
+        let next = try XCTUnwrap(document.cropping(to: CGRect(x: 0, y: 80, width: 120, height: 200)))
+        let screen = try XCTUnwrap(NSScreen.main)
+        let finished = expectation(description: "stopped")
+        var scrolls = 0
+        var states: [Bool] = []
+        var reads = 0
+        var engine: CaptureEngine!
+        engine = CaptureEngine(regionCapture: { _, _ in
+            reads += 1
+            if reads == 1 { return first }
+            engine.stopScrolling()
+            return next
+        }, scroll: { _ in scrolls += 1 })
+        defer { engine = nil }
+        let originalArea = PreferencesManager.shared.lastAreaCapture
+        defer { PreferencesManager.shared.lastAreaCapture = originalArea }
+        engine.onScrollingChanged = { states.append($0) }
+        engine.onImageCaptured = { result, _, _ in
+            XCTAssertEqual(result.height, 280)
+            finished.fulfill()
+        }
+        engine.startAreaSelection(scrolling: true)
+        engine.handleSelectionComplete(rect: CGRect(x: 0, y: 0, width: 120, height: 200), screen: screen)
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(states, [true, false])
+        XCTAssertEqual(scrolls, 1)
+    }
+
     func testVerticalAdvanceFindsKnownOverlap() {
         let document = makeDocumentImage(width: 120, height: 360)
         let first = document.cropping(to: CGRect(x: 0, y: 0, width: 120, height: 200))!

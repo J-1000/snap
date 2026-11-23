@@ -7,6 +7,7 @@ final class CaptureEngine {
         case idle
         case selecting(scrolling: Bool)
         case capturing
+        case scrolling
     }
 
     typealias RegionCapture = @MainActor (NSRect, NSScreen) async throws -> CGImage
@@ -14,7 +15,22 @@ final class CaptureEngine {
     typealias WindowCapture = @MainActor (SCWindow, WindowCaptureOptions) async throws -> CGImage
 
     private var overlayWindows: [OverlayWindow] = []
-    private var state: State = .idle
+    private var stopScrollingRequested = false
+    private var state: State = .idle {
+        didSet {
+            if state == .scrolling {
+                stopScrollingRequested = false
+                onScrollingChanged?(true)
+            } else if oldValue == .scrolling {
+                onScrollingChanged?(false)
+            }
+        }
+    }
+    var onScrollingChanged: ((Bool) -> Void)?
+
+    func stopScrolling() {
+        if state == .scrolling { stopScrollingRequested = true }
+    }
     private let regionCapture: RegionCapture
     private let fullScreenCapture: FullScreenCapture
     private let windowCapture: WindowCapture
@@ -164,14 +180,15 @@ final class CaptureEngine {
     }
 
     private func captureRegion(_ rect: NSRect, screen: NSScreen, scrolling: Bool = false) {
-        state = .capturing
+        state = scrolling ? .scrolling : .capturing
         let scaleFactor = screen.backingScaleFactor
         Task {
             do {
                 var image = try await regionCapture(rect, screen)
                 if scrolling {
                     image = try await ScrollingCapture.capture(
-                        initialImage: image, rect: rect, screen: screen, regionCapture: regionCapture, scroll: scroll
+                        initialImage: image, rect: rect, screen: screen, regionCapture: regionCapture, scroll: scroll,
+                        shouldStop: { self.stopScrollingRequested }
                     )
                 }
                 if let displayID = ScreenCapture.displayID(for: screen) {

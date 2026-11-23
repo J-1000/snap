@@ -34,6 +34,27 @@ final class StatusBarController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: item)
     }
 
+    func setScrolling(_ active: Bool) {
+        guard let button = statusItem.button else { return }
+        successFlashWorkItem?.cancel()
+        statusItem.length = active ? NSStatusItem.variableLength : NSStatusItem.squareLength
+        statusItem.menu = active ? nil : buildMenu()
+        button.title = active ? "Stop" : ""
+        button.image = NSImage(systemSymbolName: active ? "stop.circle.fill" : "camera.viewfinder",
+                               accessibilityDescription: nil)
+        button.imagePosition = active ? .imageLeading : .imageOnly
+        button.setAccessibilityLabel(active ? "Stop scrolling capture" : "Snap")
+        button.toolTip = active ? "Stop scrolling and keep the captured frames" : nil
+        if active {
+            button.target = self
+            button.action = #selector(stopScrolling)
+        }
+    }
+
+    @objc private func stopScrolling() {
+        (NSApp.delegate as? AppDelegate)?.captureEngine.stopScrolling()
+    }
+
     private func buildMenu() -> NSMenu {
         let menu = NSMenu()
 

@@ -15,21 +15,15 @@ enum ScrollingCapture {
         regionCapture: @escaping RegionCapture = { rect, screen in
             try await ScreenCapture.captureRegion(rect, screen: screen)
         },
-        scroll: @escaping ScrollAction = postPageScroll
+        scroll: @escaping ScrollAction = postPageScroll,
+        shouldStop: () -> Bool = { false }
     ) async throws -> CGImage {
         var frames = [initialImage]
         var advances: [Int] = []
         var totalHeight = initialImage.height
         let scrollPoint = NSPoint(x: rect.midX, y: rect.midY)
-        let originalPointer = CGEvent(source: nil)?.location
-
-        defer {
-            if let originalPointer {
-                CGWarpMouseCursorPosition(originalPointer)
-            }
-        }
-
         for _ in 1..<maximumFrames {
+            if shouldStop() { break }
             scroll(scrollPoint)
             try await Task.sleep(for: .milliseconds(400))
             let next = try await regionCapture(rect, screen)
@@ -44,7 +38,11 @@ enum ScrollingCapture {
             totalHeight += advance
         }
 
-        return stitch(frames: frames, advances: advances) ?? initialImage
+        if frames.count == 1 { return initialImage }
+        guard let result = stitch(frames: frames, advances: advances) else {
+            throw ScreenCapture.CaptureError.captureFailed
+        }
+        return result
     }
 
     static func verticalAdvance(from previous: CGImage, to next: CGImage) -> Int? {
@@ -180,15 +178,17 @@ enum ScrollingCapture {
     static func postPageScroll(at appKitPoint: NSPoint) {
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
         let quartzPoint = CGPoint(x: appKitPoint.x, y: primaryTop - appKitPoint.y)
-        CGWarpMouseCursorPosition(quartzPoint)
         let amount: Int32 = -8
-        CGEvent(
+        let event = CGEvent(
             scrollWheelEvent2Source: nil,
             units: .line,
             wheelCount: 1,
             wheel1: amount,
             wheel2: 0,
             wheel3: 0
-        )?.post(tap: .cghidEventTap)
+        )
+        // Target the selected region while leaving the pointer free to click Stop.
+        event?.location = quartzPoint
+        event?.post(tap: .cghidEventTap)
     }
 }

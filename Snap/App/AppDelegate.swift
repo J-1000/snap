@@ -27,6 +27,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         statusBarController = StatusBarController()
+        captureEngine.onScrollingChanged = { [weak self] active in
+            self?.statusBarController?.setScrolling(active)
+        }
 
         captureEngine.onImageCaptured = { [weak self] image, scaleFactor, selectionRect in
             self?.handleCapturedImage(image, scaleFactor: scaleFactor, selectionRect: selectionRect)
