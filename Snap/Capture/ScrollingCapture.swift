@@ -54,6 +54,8 @@ enum ScrollingCapture {
         // baselines and one-pixel separators are the strongest overlap cues;
         // collapsing them into a tiny square sample creates false matches.
         let sampleHeight = min(previous.height, 512)
+        let maximumShift = Int(Double(sampleHeight) * 0.85)
+        guard maximumShift >= 2 else { return nil }
         guard let previousSample = luminanceSample(previous, width: sampleWidth, height: sampleHeight),
               let nextSample = luminanceSample(next, width: sampleWidth, height: sampleHeight) else {
             return nil
@@ -71,7 +73,6 @@ enum ScrollingCapture {
 
         var bestShift = 0
         var bestError = Double.greatestFiniteMagnitude
-        let maximumShift = Int(Double(sampleHeight) * 0.85)
         for shift in 2...maximumShift {
             let overlap = sampleHeight - shift
             let error = meanAbsoluteError(

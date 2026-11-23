@@ -13,6 +13,12 @@ final class ScrollingCaptureTests: XCTestCase {
         XCTAssertEqual(advance ?? 0, 80, accuracy: 5)
     }
 
+    func testTwoPixelChangingFramesHaveNoMeasurableOverlap() {
+        let first = makeSolidImage(width: 80, height: 2, color: .black)
+        let second = makeSolidImage(width: 80, height: 2, color: .white)
+        XCTAssertNil(ScrollingCapture.verticalAdvance(from: first, to: second))
+    }
+
     func testVerticalAdvanceStopsOnIdenticalFrame() {
         let image = makeDocumentImage(width: 100, height: 160)
         XCTAssertNil(ScrollingCapture.verticalAdvance(from: image, to: image))
