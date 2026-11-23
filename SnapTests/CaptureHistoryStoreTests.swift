@@ -3,13 +3,8 @@ import XCTest
 
 @MainActor
 final class CaptureHistoryStoreTests: XCTestCase {
-    private var directory: URL!
-
-    override func setUp() {
-        super.setUp()
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("SnapHistoryTests-\(UUID().uuidString)", isDirectory: true)
-    }
+    private let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SnapHistoryTests-\(UUID().uuidString)", isDirectory: true)
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: directory)
