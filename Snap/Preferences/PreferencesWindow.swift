@@ -311,7 +311,8 @@ final class PreferencesWindow: NSWindowController {
         let enabled = historyCheckbox.state == .on
         prefs.captureHistoryEnabled = enabled
         if !enabled {
-            CaptureHistoryStore.shared.clear()
+            clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
+            return
         }
         clearHistoryButton.isEnabled = enabled && !CaptureHistoryStore.shared.entries.isEmpty
     }
@@ -324,8 +325,7 @@ final class PreferencesWindow: NSWindowController {
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        CaptureHistoryStore.shared.clear()
-        clearHistoryButton.isEnabled = false
+        clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
     }
 
     @objc private func openEditorToggled() {

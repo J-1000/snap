@@ -87,6 +87,32 @@ final class CaptureHistoryStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
+    func testFailedDeletionCanBeRetriedAndBlocksFurtherRetention() throws {
+        final class RefusingDeletion: FileManager, @unchecked Sendable {
+            var refuse = false
+            override func removeItem(at url: URL) throws {
+                if refuse { throw CocoaError(.fileWriteNoPermission) }
+                try super.removeItem(at: url)
+            }
+        }
+        let fs = RefusingDeletion()
+        var failures = [String]()
+        let store = CaptureHistoryStore(directory: directory, maximumEntryCount: 1, fileManager: fs,
+                                        reportFailure: { failures.append($0) }, isEnabled: { true })
+        let image = makeImage(width: 12, height: 8)
+        let entry = try XCTUnwrap(store.record(image, scaleFactor: 1))
+        fs.refuse = true
+        store.remove(entry)
+        XCTAssertEqual(store.entries, [entry])
+        XCTAssertFalse(store.clear())
+        XCTAssertNil(store.record(image, scaleFactor: 1))
+        XCTAssertEqual(failures.count, 3)
+        XCTAssertNotNil(store.image(for: entry))
+        fs.refuse = false
+        XCTAssertTrue(store.clear())
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
     private func makeImage(width: Int, height: Int) -> CGImage {
         let context = CGContext(
             data: nil,

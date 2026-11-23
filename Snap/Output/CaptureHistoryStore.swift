@@ -19,6 +19,8 @@ final class CaptureHistoryStore {
     private let directory: URL
     private let maximumEntryCount: Int
     private let isEnabled: () -> Bool
+    private let reportFailure: (String) -> Void
+    private var needsRecovery = false
     private let fileManager: FileManager
     private let indexFilename = "index.json"
 
@@ -28,18 +30,22 @@ final class CaptureHistoryStore {
         directory: URL = CaptureHistoryStore.defaultDirectory,
         maximumEntryCount: Int = 20,
         fileManager: FileManager = .default,
+        reportFailure: @escaping (String) -> Void = { message in
+            Task { @MainActor in OutputManager.showFailure(message) }
+        },
         isEnabled: @escaping () -> Bool = { PreferencesManager.shared.captureHistoryEnabled }
     ) {
         self.directory = directory
         self.maximumEntryCount = max(maximumEntryCount, 1)
         self.fileManager = fileManager
+        self.reportFailure = reportFailure
         self.isEnabled = isEnabled
         if isEnabled() {
             loadIndex()
         } else {
             // Disabled means no retained screenshot data, including anything
             // left behind if the preference was changed outside the UI.
-            try? fileManager.removeItem(at: directory)
+            clear()
         }
     }
 
@@ -49,11 +55,17 @@ final class CaptureHistoryStore {
             clear()
             return nil
         }
+        if needsRecovery {
+            loadIndex()
+            guard !needsRecovery else { return nil }
+        }
         guard let data = OutputManager.pngData(from: image) else { return nil }
         do {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
             let id = UUID()
             let filename = "\(id.uuidString).png"
+            // Do not grow beyond the limit if removal of an old capture fails.
+            try trim(to: maximumEntryCount - 1)
             try data.write(to: directory.appendingPathComponent(filename), options: .atomic)
             let entry = CaptureHistoryEntry(
                 id: id,
@@ -64,11 +76,10 @@ final class CaptureHistoryStore {
                 scaleFactor: max(scaleFactor, 1)
             )
             entries.insert(entry, at: 0)
-            trimIfNeeded()
-            persistIndex()
+            try persistIndex()
             return entry
         } catch {
-            NSLog("Snap: Could not store capture history: \(error.localizedDescription)")
+            historyFailed(error)
             return nil
         }
     }
@@ -80,26 +91,55 @@ final class CaptureHistoryStore {
     }
 
     func remove(_ entry: CaptureHistoryEntry) {
-        entries.removeAll { $0.id == entry.id }
-        try? fileManager.removeItem(at: directory.appendingPathComponent(entry.filename))
-        persistIndex()
+        do {
+            try removeIfPresent(directory.appendingPathComponent(entry.filename))
+            entries.removeAll { $0.id == entry.id }
+            try persistIndex()
+        } catch { historyFailed(error) }
     }
 
-    func clear() {
-        try? fileManager.removeItem(at: directory)
-        entries.removeAll()
+    @discardableResult
+    func clear() -> Bool {
+        do {
+            try removeIfPresent(directory)
+            entries.removeAll()
+            needsRecovery = false
+            return true
+        } catch {
+            historyFailed(error)
+            return false
+        }
+    }
+
+    private func historyFailed(_ error: Error) {
+        needsRecovery = true
+        reportFailure("Could not update capture history. Files may still be on disk. \(error.localizedDescription)")
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        do {
+            try fileManager.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            // Already removed, including on retry after an interrupted operation.
+        }
     }
 
     private func loadIndex() {
         let indexURL = directory.appendingPathComponent(indexFilename)
-        guard fileManager.fileExists(atPath: directory.path) else { return }
+        needsRecovery = false
         do {
+            let files: [URL]
+            do {
+                files = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            } catch CocoaError.fileReadNoSuchFile {
+                entries = []
+                return
+            }
             var decoded: [CaptureHistoryEntry] = []
-            if fileManager.fileExists(atPath: indexURL.path) {
+            if files.contains(where: { $0.lastPathComponent == indexFilename }) {
                 let data = try Data(contentsOf: indexURL)
                 decoded = (try? JSONDecoder().decode([CaptureHistoryEntry].self, from: data)) ?? []
             }
-            let files = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             let filenames = Set(files.map(\.lastPathComponent))
             var seen = Set<UUID>()
             entries = decoded.filter {
@@ -114,33 +154,25 @@ final class CaptureHistoryStore {
                 && !indexed.contains(file.lastPathComponent) {
                 try fileManager.removeItem(at: file)
             }
-        } catch {
-            NSLog("Snap: Could not reconcile capture history: \(error.localizedDescription)")
-            return
-        }
-        trimIfNeeded()
-        persistIndex()
+            try trim(to: maximumEntryCount)
+            try persistIndex()
+        } catch { historyFailed(error) }
     }
 
-    private func trimIfNeeded() {
-        guard entries.count > maximumEntryCount else { return }
-        for entry in entries.dropFirst(maximumEntryCount) {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(entry.filename))
+    private func trim(to limit: Int) throws {
+        while entries.count > limit, let oldest = entries.last {
+            try removeIfPresent(directory.appendingPathComponent(oldest.filename))
+            entries.removeLast()
         }
-        entries = Array(entries.prefix(maximumEntryCount))
     }
 
-    private func persistIndex() {
-        guard !entries.isEmpty else {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(indexFilename))
-            return
-        }
-        do {
-            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    private func persistIndex() throws {
+        let url = directory.appendingPathComponent(indexFilename)
+        if entries.isEmpty {
+            try removeIfPresent(url)
+        } else {
             let data = try JSONEncoder().encode(entries)
-            try data.write(to: directory.appendingPathComponent(indexFilename), options: .atomic)
-        } catch {
-            NSLog("Snap: Could not update capture history index: \(error.localizedDescription)")
+            try data.write(to: url, options: .atomic)
         }
     }
 
