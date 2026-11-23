@@ -3,6 +3,40 @@ import XCTest
 
 @MainActor
 final class ScrollingCaptureTests: XCTestCase {
+    func testEngineKeepsScrollingCaptureActiveThroughItsLastFrame() async throws {
+        let image = makeSolidImage(width: 12, height: 8, color: .blue)
+        let secondFrame = expectation(description: "waiting for another frame")
+        let finished = expectation(description: "delivered once")
+        var reads = 0
+        var pending: CheckedContinuation<CGImage, Never>?
+        let engine = CaptureEngine(regionCapture: { _, _ in
+            reads += 1
+            if reads == 1 { return image }
+            secondFrame.fulfill()
+            return await withCheckedContinuation { pending = $0 }
+        }, fullScreenCapture: { _ in
+            XCTFail("Competing capture was accepted")
+            return image
+        }, scroll: { _ in })
+        let screen = try XCTUnwrap(NSScreen.main)
+        let originalArea = PreferencesManager.shared.lastAreaCapture
+        defer { PreferencesManager.shared.lastAreaCapture = originalArea }
+        engine.onImageCaptured = { result, _, _ in
+            XCTAssertFalse(engine.isActive)
+            XCTAssertEqual(result.height, image.height)
+            finished.fulfill()
+        }
+        engine.startAreaSelection(scrolling: true)
+        engine.handleSelectionComplete(rect: CGRect(x: 0, y: 0, width: 12, height: 8), screen: screen)
+        await fulfillment(of: [secondFrame], timeout: 5)
+        XCTAssertTrue(engine.isActive)
+        engine.captureFullScreen(screen)
+        engine.startAreaSelection()
+        pending?.resume(returning: image)
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(reads, 2)
+    }
+
     func testVerticalAdvanceFindsKnownOverlap() {
         let document = makeDocumentImage(width: 120, height: 360)
         let first = document.cropping(to: CGRect(x: 0, y: 0, width: 120, height: 200))!

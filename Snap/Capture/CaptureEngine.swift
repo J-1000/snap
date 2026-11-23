@@ -3,9 +3,9 @@ import ScreenCaptureKit
 
 @MainActor
 final class CaptureEngine {
-    private enum State {
+    private enum State: Equatable {
         case idle
-        case selecting
+        case selecting(scrolling: Bool)
         case capturing
     }
 
@@ -18,6 +18,7 @@ final class CaptureEngine {
     private let regionCapture: RegionCapture
     private let fullScreenCapture: FullScreenCapture
     private let windowCapture: WindowCapture
+    private let scroll: ScrollingCapture.ScrollAction
 
     var isActive: Bool { state != .idle }
 
@@ -34,16 +35,18 @@ final class CaptureEngine {
         },
         windowCapture: @escaping WindowCapture = { window, options in
             try await ScreenCapture.captureWindow(window, options: options)
-        }
+        },
+        scroll: @escaping ScrollingCapture.ScrollAction = ScrollingCapture.postPageScroll
     ) {
         self.regionCapture = regionCapture
         self.fullScreenCapture = fullScreenCapture
         self.windowCapture = windowCapture
+        self.scroll = scroll
     }
 
-    func startAreaSelection() {
+    func startAreaSelection(scrolling: Bool = false) {
         guard state == .idle else { return }
-        state = .selecting
+        state = .selecting(scrolling: scrolling)
         showOverlays()
     }
 
@@ -114,7 +117,7 @@ final class CaptureEngine {
     }
 
     func cancel() {
-        guard state == .selecting else { return }
+        guard case .selecting = state else { return }
         hideOverlays()
         state = .idle
         onCancel?()
@@ -154,19 +157,23 @@ final class CaptureEngine {
         overlayWindows.removeAll()
     }
 
-    private func handleSelectionComplete(rect: NSRect, screen: NSScreen) {
-        guard state == .selecting else { return }
+    func handleSelectionComplete(rect: NSRect, screen: NSScreen) {
+        guard case .selecting(let scrolling) = state else { return }
         hideOverlays()
-        captureRegion(rect, screen: screen)
+        captureRegion(rect, screen: screen, scrolling: scrolling)
     }
 
-    private func captureRegion(_ rect: NSRect, screen: NSScreen) {
-        guard state == .idle || state == .selecting else { return }
+    private func captureRegion(_ rect: NSRect, screen: NSScreen, scrolling: Bool = false) {
         state = .capturing
         let scaleFactor = screen.backingScaleFactor
         Task {
             do {
-                let image = try await regionCapture(rect, screen)
+                var image = try await regionCapture(rect, screen)
+                if scrolling {
+                    image = try await ScrollingCapture.capture(
+                        initialImage: image, rect: rect, screen: screen, regionCapture: regionCapture, scroll: scroll
+                    )
+                }
                 if let displayID = ScreenCapture.displayID(for: screen) {
                     PreferencesManager.shared.lastAreaCapture = SavedCaptureArea(
                         rect: rect,

@@ -177,7 +177,7 @@ enum ScrollingCapture {
         return Double(difference) / Double(max(rowCount * comparedWidth, 1))
     }
 
-    private static func postPageScroll(at appKitPoint: NSPoint) {
+    static func postPageScroll(at appKitPoint: NSPoint) {
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? 0
         let quartzPoint = CGPoint(x: appKitPoint.x, y: primaryTop - appKitPoint.y)
         CGWarpMouseCursorPosition(quartzPoint)

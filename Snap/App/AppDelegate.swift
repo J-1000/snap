@@ -11,7 +11,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var isShowingPermissionAlert = false
     private var pendingTextCapture = false
     private var pendingQRCodeCapture = false
-    private var pendingScrollingCapture = false
     private var delayedCaptureWorkItem: DispatchWorkItem?
     private var isPresentingWindowPicker = false
     private var uiTestingPreferencesWindow: PreferencesWindow?
@@ -37,7 +36,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             NSLog("Snap capture error: \(error.localizedDescription)")
             self?.pendingTextCapture = false
             self?.pendingQRCodeCapture = false
-            self?.pendingScrollingCapture = false
             if !ScreenCapture.hasScreenRecordingPermission() {
                 self?.presentScreenRecordingPermissionAlert()
             } else {
@@ -48,7 +46,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         captureEngine.onCancel = { [weak self] in
             self?.pendingTextCapture = false
             self?.pendingQRCodeCapture = false
-            self?.pendingScrollingCapture = false
         }
 
         hotKeyManager.onAreaCapture = { [weak self] in
@@ -178,8 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func startScrollingCapture() {
         guard !captureEngine.isActive, !isPresentingWindowPicker else { return }
         cancelDelayedCapture()
-        pendingScrollingCapture = true
-        captureEngine.startAreaSelection()
+        captureEngine.startAreaSelection(scrolling: true)
     }
 
     func startWindowCapture() {
@@ -256,27 +252,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if pendingQRCodeCapture {
             pendingQRCodeCapture = false
             recognizeQRCode(in: image)
-            return
-        }
-        if pendingScrollingCapture {
-            pendingScrollingCapture = false
-            guard let selectionRect,
-                  let screen = NSScreen.screens.first(where: { $0.frame.intersects(selectionRect) }) else {
-                OutputManager.showFailure("The scrolling capture area is no longer on a display")
-                return
-            }
-            Task {
-                do {
-                    let stitched = try await ScrollingCapture.capture(
-                        initialImage: image,
-                        rect: selectionRect,
-                        screen: screen
-                    )
-                    handleCapturedImage(stitched, scaleFactor: scaleFactor, showUI: showUI)
-                } catch {
-                    OutputManager.showFailure("Scrolling capture failed: \(error.localizedDescription)")
-                }
-            }
             return
         }
         OutputManager.cacheLastCapture(image, scaleFactor: scaleFactor)
