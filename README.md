@@ -10,7 +10,7 @@ A fast, native macOS screenshot tool built for power users. Area, window, full-s
 - **Full-screen capture** — instant capture of the primary/menu-bar display via global hotkey
 - **Delayed capture** — full-screen capture after a 5-second countdown for hover states and transient menus
 - **Repeat last area** — recapture the previous region, clamped safely if the display layout changed
-- **Scrolling capture** — select a scrollable region and stitch overlapping frames into one long image
+- **Scrolling capture** — select a scrollable region and stitch overlapping frames into one long image. Click **Stop** in the menu bar to finish with the frames collected so far
 - **Text capture (OCR)** — select a region to recognize its text on-device (Vision) and copy it to the clipboard
 - **QR capture** — select a QR code and copy its decoded payload locally with Vision
 - **Multi-monitor support** — overlays all displays for per-display region selection
@@ -42,6 +42,7 @@ A fast, native macOS screenshot tool built for power users. Area, window, full-s
 - **Reverse image search** (⌘G) — copies the image and opens Google Images
 - **Pin screenshot** — keep one or more resizable screenshot references floating above normal windows across Spaces
 - **Private local history** — opt-in (off by default), stores at most 20 PNG captures locally, with copy/save/pin/delete and permanent clear controls
+- **Review before output** — enable this in Preferences to open each screenshot in the editor first. **Approve** runs your enabled clipboard, auto-save, and history actions on the edited image. Close the editor to discard it. OCR and QR commands still copy recognized text directly.
 - **Configurable preferences** — global shortcuts with conflict detection, save directory, PNG/JPEG/HEIC, JPEG quality, auto-save, clipboard, editor behavior, cursor capture, notifications, history, and launch at login
 
 ## Requirements

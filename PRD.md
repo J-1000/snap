@@ -69,7 +69,7 @@ When the user presses the activation hotkey, the entire screen dims with a semi-
 
 #### 3.1.2 Full-Screen Capture
 
-A separate fixed hotkey triggers an instant capture of the primary display. The result follows the same automatic copy/save preferences and post-capture HUD as an area capture. A menu command also provides a five-second delayed full-screen capture.
+A separate customizable hotkey triggers an instant capture of the primary display. The result follows the same automatic copy/save preferences and post-capture HUD as an area capture. A menu command also provides a five-second delayed full-screen capture.
 
 #### 3.1.3 Multi-Monitor Support
 
@@ -81,7 +81,7 @@ The Capture Text menu action reuses area selection, recognizes text on-device wi
 
 #### 3.1.5 Expanded Capture Modes
 
-Snap supports window capture with shadow/background controls, repeat-last-area capture, scrolling-region stitching, and QR payload recognition. Window selection uses ScreenCaptureKit's shareable-window list. OCR and QR recognition run entirely on-device.
+Snap supports window capture with shadow/background controls, repeat-last-area capture, scrolling-region stitching, and QR payload recognition. Window selection uses ScreenCaptureKit's shareable-window list. OCR and QR recognition run entirely on-device. During scrolling capture the menu bar offers Stop, which finishes the current capture with the collected frames.
 
 On supported Apple-silicon Macs running macOS 26, users may opt into HDR capture and HEIC output. The compatible SDR pipeline remains the default.
 
@@ -234,6 +234,7 @@ The app requires Screen Recording permission (Privacy & Security → Screen Reco
 - No telemetry, analytics, or usage tracking of any kind.
 - No data is transmitted by Snap. Reverse image search opens Google Images and leaves the upload/paste action to the user.
 - All data stays local on disk.
+- With review before output enabled, Snap keeps a new screenshot in its editor until the user approves the edited image for automatic output. Closing the review discards the capture.
 - Capture history is disabled by default, capped at 20 entries, and deleted when the user disables or clears it.
 
 ### 6.4 macOS Integration
