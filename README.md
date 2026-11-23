@@ -114,7 +114,7 @@ xcodegen generate
 xcodebuild test -scheme Snap -configuration Debug -destination 'platform=macOS'
 ```
 
-The suite contains 137 tests: 133 permission-free unit/integration tests and four UI smoke tests covering Preferences, both editor toolbars, the capture HUD, and the VoiceOver capture overlay. The shared scheme records production coverage; current Snap line coverage is 43.64% (up from 21.13%), and CI enforces a 40% floor on GitHub's macOS 26 / Xcode 26.6 runner.
+The shared scheme runs unit, integration, rendering, and AppKit UI tests. The rendering suite edits an asymmetric screenshot and checks the saved PNG pixel by pixel at selected locations. CI uploads the test result bundle and enforces a 40% production line-coverage floor on its macOS 26 / Xcode 26.6 runner.
 
 ## Tech Stack
 

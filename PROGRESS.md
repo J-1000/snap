@@ -1,28 +1,26 @@
 # Snap — Implementation Progress
 
-Last verified: 2026-07-15
+Updated November 23, 2026
 
 ## Status
 
-All three planned milestones are implemented. The app builds on macOS 13+ with
-Swift 5.9, complete Swift concurrency checking, and Hardened Runtime enabled for
-distribution signing.
+All three planned milestones are implemented. The app targets macOS 13+ with Swift 6, complete concurrency checking, and Hardened Runtime.
 
 | Milestone | Status | Delivered |
 |---|---|---|
 | M1 — Core capture | Complete | Area/full-screen capture, per-display overlays, selection editing, clipboard and file output, preferences |
-| M2 — Annotation | Complete | Eight annotation tools, style controls, native-resolution compositing, undo/redo, Retina-aware editor |
+| M2 — Annotation | Complete | Editable annotation tools, style controls, native-resolution compositing, undo/redo, Retina-aware editor |
 | M3 — Polish | Complete | JPEG, print, reverse-search handoff, share sheet, OCR, delayed capture, permission recovery, launch at login |
 
 ## Current capabilities
 
 ### Capture
 
-- Fixed global shortcuts: ⌘⇧⌥4 for area capture and ⌘⇧⌥3 for full screen.
+- Customizable global shortcuts default to ⌘⇧⌥4 for area capture and ⌘⇧⌥3 for full screen.
 - Area selections can be drawn, moved, resized, nudged, and constrained to a
   square. All displays receive an overlay; capture is performed on the display
   where the selection starts.
-- Full-screen, five-second delayed, and on-device OCR capture modes.
+- Window, full-screen, delayed, repeat-area, scrolling, OCR, and QR capture modes. Scrolling can be stopped from the menu bar.
 - Screen Recording and Accessibility permission prompting and recovery.
 - ScreenCaptureKit one-shot capture on macOS 14+, with a timeout-protected
   stream fallback on macOS 13.
@@ -30,7 +28,7 @@ distribution signing.
 
 ### Annotation
 
-- Line, arrow, freehand, rectangle, ellipse, text, pixelate, and numbered step
+- Line, arrow, freehand, rectangle, ellipse, text, pixelate, solid redaction, and numbered step
   badge tools.
 - Color, stroke-width, and font-size controls remembered between captures.
 - Shift-constrained geometry, delete-last, and full undo/redo.
@@ -39,30 +37,23 @@ distribution signing.
 
 ### Output and preferences
 
-- PNG/JPEG saves, configurable JPEG quality and save directory, Save As, and
+- PNG/JPEG/HEIC saves, configurable JPEG quality and save directory, Save As, and
   optional 1× Retina downscaling.
 - PNG and TIFF clipboard representations.
 - Native print and share sheets; reverse image search copies the image and opens
   Google Images for the user to paste.
 - Optional automatic copy/save, editor opening, notifications, cursor capture,
   and launch at login.
+- Optional review before output defers automatic copy, save, and local history until the edited screenshot is approved.
 - A post-capture HUD keeps Copy, Save, and Annotate reachable by default.
 
 ## Quality gates
 
-The test suite currently contains 104 tests covering annotation data and
-pixel-level rendering, undo/redo, output encoding/downscaling, preferences,
-capture-state serialization, editor sizing, selection geometry, filename
-generation, and hotkey matching.
+The shared Snap scheme runs unit, integration, pixel-rendering, and AppKit UI tests. CI records the test count and line coverage in its result bundle and enforces a 40% production line-coverage floor.
 
 ```bash
 xcodegen generate
 xcodebuild -scheme Snap -configuration Debug clean build
-xcodebuild analyze -scheme Snap -configuration Debug -destination 'platform=macOS'
-xcodebuild test -scheme SnapTests -configuration Debug -destination 'platform=macOS'
+xcodebuild -scheme Snap -configuration Release -destination 'platform=macOS' analyze
+xcodebuild -scheme Snap -configuration Debug -destination 'platform=macOS' test
 ```
-
-The latest verification completed successfully in this workspace. Xcode 26
-emits toolchain-only notices for App Intents metadata (the app does not use App
-Intents) and for its XCTest libraries targeting macOS 14 while the application
-continues to target macOS 13.
