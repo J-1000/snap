@@ -210,7 +210,7 @@ final class AnnotationManager {
             // Redactions must remain fully opaque in every output format. Do
             // not derive this color from the annotation palette or source.
             context.setFillColor(NSColor.black.cgColor)
-            context.fill(annotation.rect)
+            context.fill(annotation.rect.integral)
         case .stepBadge:
             guard let text = annotation.text else { return }
             context.setFillColor(annotation.color.cgColor)
@@ -256,33 +256,35 @@ final class AnnotationManager {
     }
 
     private func renderBlur(_ annotation: Annotation, in context: CGContext, sourceImage: CGImage?) {
-        guard let sourceImage = sourceImage else { return }
-        let rect = annotation.rect
-        guard rect.width > 0, rect.height > 0 else { return }
+        guard let sourceImage else { return }
+        let bounds = CGRect(x: 0, y: 0, width: sourceImage.width, height: sourceImage.height)
+        let rect = annotation.rect.integral.intersection(bounds)
+        guard !rect.isEmpty else { return }
+        // Start opaque even when filtering cannot produce a preview.
+        context.setFillColor(NSColor.black.cgColor)
+        context.fill(rect)
+        guard let crop = sourceImage.cropping(to: rect) else { return }
 
-        // Convert from top-left (annotation) to bottom-left (CGImage) coordinates
-        let imageHeight = CGFloat(sourceImage.height)
-        let cropRect = CGRect(
-            x: rect.origin.x,
-            y: imageHeight - rect.maxY,
-            width: rect.width,
-            height: rect.height
-        ).integral.intersection(CGRect(x: 0, y: 0, width: CGFloat(sourceImage.width), height: imageHeight))
+        var input = CIImage(cgImage: crop)
+        let redactions = annotations.filter { $0.type == .redact }
+            .map { $0.rect.integral.intersection(rect) }.filter { !$0.isEmpty }
+        for mask in redactions {
+            // Core Image uses bottom-left coordinates within the cropped patch.
+            let local = CGRect(x: mask.minX - rect.minX, y: rect.maxY - mask.maxY,
+                               width: mask.width, height: mask.height)
+            input = CIImage(color: .black).cropped(to: local).composited(over: input)
+        }
+        let filtered = input.clampedToExtent().applyingFilter("CIPixellate", parameters: [
+            kCIInputScaleKey: max(max(rect.width, rect.height) / 10, 2)
+        ])
+        guard let patch = Self.ciContext.createCGImage(filtered, from: input.extent) else { return }
 
-        guard !cropRect.isEmpty,
-              let croppedImage = sourceImage.cropping(to: cropRect) else { return }
-
-        let ciImage = CIImage(cgImage: croppedImage)
-        let pixelScale = max(rect.width, rect.height) / 10
-        guard let filter = CIFilter(name: "CIPixellate") else { return }
-        filter.setValue(ciImage, forKey: kCIInputImageKey)
-        filter.setValue(max(pixelScale, 2.0), forKey: kCIInputScaleKey)
-
-        guard let outputImage = filter.outputImage,
-              let pixelatedCGImage = AnnotationManager.ciContext.createCGImage(outputImage, from: ciImage.extent) else { return }
-
-        // Context is already flipped to top-left origin; draw pixelated region back
-        context.draw(pixelatedCGImage, in: rect)
+        context.saveGState()
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(patch, in: CGRect(origin: .zero, size: rect.size))
+        context.restoreGState()
+        for mask in redactions { context.fill(mask) }
     }
 
     /// Composites annotations onto a CGImage, returning a new image.

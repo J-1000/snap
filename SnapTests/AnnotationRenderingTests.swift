@@ -72,6 +72,19 @@ final class AnnotationRenderingTests: XCTestCase {
         XCTAssertGreaterThan(pixel(preview, x: 10, y: preview.height - 3).2, 200)
     }
 
+    func testBlurSamplesTheSelectedRowsAndPreservesOverlappingRedactions() throws {
+        let source = stripedImage(width: 100, height: 100)
+        let manager = AnnotationManager()
+        manager.add(Annotation(type: .redact, rect: CGRect(x: 10, y: 10, width: 30, height: 20), color: .red))
+        manager.add(Annotation(type: .blur, rect: CGRect(x: 10, y: 5, width: 80, height: 30), color: .red))
+        let output = try XCTUnwrap(manager.composite(onto: source))
+        let masked = pixel(output, x: 20, y: 20)
+        XCTAssertEqual([masked.0, masked.1, masked.2, masked.3], [0, 0, 0, 255])
+        let upper = pixel(output, x: 70, y: 12)
+        XCTAssertGreaterThan(upper.0, upper.2)
+        XCTAssertEqual(upper.3, 255)
+    }
+
     func testEmptyManagerReturnsSource() {
         let source = whiteImage(width: 10, height: 10)
         let output = AnnotationManager().composite(onto: source)
