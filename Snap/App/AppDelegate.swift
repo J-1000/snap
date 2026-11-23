@@ -93,6 +93,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         case "--ui-testing-editor":
             let image = Self.uiTestingImage()
             showAnnotationWindow(image: image, scaleFactor: 1)
+        case "--ui-testing-capture":
+            handleCapturedImage(Self.uiTestingImage())
         case "--ui-testing-hud":
             showCaptureHUD(image: Self.uiTestingImage(), scaleFactor: 1, selectionRect: nil)
         case "--ui-testing-overlay":

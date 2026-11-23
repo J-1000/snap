@@ -13,6 +13,20 @@ final class SnapUITests: XCTestCase {
         XCTAssertTrue(app.checkBoxes["Copy to clipboard after capture"].exists)
         XCTAssertTrue(app.checkBoxes["Keep up to 20 recent captures in local history"].exists)
         XCTAssertTrue(app.buttons["Clear Capture History…"].exists)
+        XCTAssertTrue(app.checkBoxes["Review screenshots before copying, saving, or adding to history"].isHittable)
+    }
+
+    func testApprovingAReviewedCaptureEnablesTheOutputControls() {
+        launch("--ui-testing-capture", preferences: [
+            "-reviewBeforeOutput", "YES", "-copyToClipboardAfterCapture", "NO", "-autoSaveAfterCapture", "NO"
+        ])
+        let approve = app.buttons["Approve"]
+        XCTAssertTrue(approve.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Copy"].isHittable)
+        approve.click()
+        XCTAssertTrue(app.buttons["Copy"].isHittable)
+        XCTAssertTrue(app.buttons["Save"].isHittable)
+        XCTAssertFalse(approve.isHittable)
     }
 
     func testEditorExposesEditingAndCanvasActions() {
@@ -47,9 +61,9 @@ final class SnapUITests: XCTestCase {
         )
     }
 
-    private func launch(_ mode: String) {
+    private func launch(_ mode: String, preferences: [String] = []) {
         app = XCUIApplication()
-        app.launchArguments = [mode]
+        app.launchArguments = [mode] + preferences
         app.launch()
     }
 }
