@@ -145,6 +145,23 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertEqual(scale, 2)
     }
 
+    func testSmallEditorContainsEveryToolbarControl() {
+        let window = AnnotationWindow(image: createTestImage(width: 12, height: 8),
+                                      captureScaleFactor: 2, displayScaleFactor: 2, origin: .zero)
+        window.contentView?.layoutSubtreeIfNeeded()
+        func check(_ view: NSView, in toolbar: NSView) {
+            if view is NSControl {
+                XCTAssertTrue(toolbar.bounds.contains(view.convert(view.bounds, to: toolbar)), "\(view)")
+            } else {
+                for child in view.subviews { check(child, in: toolbar) }
+            }
+        }
+        check(window.editingToolbar, in: window.editingToolbar)
+        check(window.actionToolbar, in: window.actionToolbar)
+        XCTAssertEqual(window.editingToolbar.frame.maxX, window.contentView?.bounds.maxX)
+        XCTAssertGreaterThanOrEqual(window.editingToolbar.frame.minY, window.actionToolbar.frame.maxY)
+    }
+
     func testSmallCaptureKeepsAllEditorControlsVisible() {
         let image = createTestImage(width: 100, height: 80)
 

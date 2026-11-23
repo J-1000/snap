@@ -16,7 +16,8 @@ final class ActionToolbar: NSView {
 
     static let height: CGFloat = 40
     /// Enough room for output actions plus crop and zoom controls.
-    static let minimumWidth: CGFloat = 760
+    static let minimumWidth = ActionToolbar().contentWidth
+    private var contentWidth: CGFloat = 0
 
     private let cropButton = NSButton()
     private let clearCropButton = NSButton()
@@ -75,6 +76,11 @@ final class ActionToolbar: NSView {
             action: #selector(zoomInTapped)
         )
 
+        for button in [saveAsButton, searchButton, printButton, shareButton, closeButton] {
+            button.toolTip = button.title
+            button.setAccessibilityLabel(button.title)
+            button.imagePosition = .imageOnly
+        }
         stack.addArrangedSubview(copyButton)
         stack.addArrangedSubview(saveButton)
         stack.addArrangedSubview(saveAsButton)
@@ -89,6 +95,7 @@ final class ActionToolbar: NSView {
         stack.addArrangedSubview(NSView()) // spacer
         stack.addArrangedSubview(closeButton)
 
+        contentWidth = ceil(stack.fittingSize.width) + 24
         visualEffect.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: visualEffect.leadingAnchor, constant: 12),

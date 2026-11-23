@@ -21,8 +21,8 @@ final class EditingToolbar: NSView {
     var onRedo: (() -> Void)?
 
     static let width: CGFloat = 72
-    /// Selection, eight tools, color controls, and both option popups without clipping.
-    static let minimumHeight: CGFloat = 556
+    static let minimumHeight = EditingToolbar().contentHeight
+    private var contentHeight: CGFloat = 0
 
     private var toolButtons: [AnnotationType: NSButton] = [:]
     private let colorWell = NSColorWell()
@@ -68,13 +68,18 @@ final class EditingToolbar: NSView {
             selectionButton.widthAnchor.constraint(equalToConstant: 32),
             selectionButton.heightAnchor.constraint(equalToConstant: 32),
         ])
-        stack.addArrangedSubview(selectionButton)
-
-        // Tool buttons — one per annotation type, in declaration order.
-        for tool in AnnotationType.allCases {
+        var toolRow = NSStackView()
+        for (index, button) in ([selectionButton] + AnnotationType.allCases.map { tool in
             let button = makeToolButton(tool: tool)
             toolButtons[tool] = button
-            stack.addArrangedSubview(button)
+            return button
+        }).enumerated() {
+            if index.isMultiple(of: 2) {
+                toolRow = NSStackView()
+                toolRow.spacing = 4
+                stack.addArrangedSubview(toolRow)
+            }
+            toolRow.addArrangedSubview(button)
         }
 
         let historyStack = NSStackView()
@@ -158,6 +163,7 @@ final class EditingToolbar: NSView {
         )
         stack.addArrangedSubview(fontSizePopup)
 
+        contentHeight = ceil(stack.fittingSize.height) + 16
         visualEffect.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: visualEffect.topAnchor, constant: 8),
@@ -187,6 +193,7 @@ final class EditingToolbar: NSView {
         let button = NSButton()
         button.bezelStyle = .recessed
         button.isBordered = false
+        button.title = ""
         button.wantsLayer = true
         button.layer?.backgroundColor = color.cgColor
         button.layer?.cornerRadius = 4

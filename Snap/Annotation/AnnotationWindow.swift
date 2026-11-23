@@ -125,6 +125,7 @@ final class AnnotationWindow: NSWindow {
             width: EditingToolbar.width,
             height: editorHeight
         )
+        editingToolbar.autoresizingMask = [.minXMargin, .height]
         container.addSubview(editingToolbar)
 
         contentView = container
