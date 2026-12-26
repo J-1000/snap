@@ -232,6 +232,32 @@ final class AnnotationManagerTests: XCTestCase {
         XCTAssertEqual(manager.annotation(at: NSPoint(x: 20, y: 20))?.id, front.id)
     }
 
+    func testDistantStrokesDoNotInterceptClicksOnUnderlyingBadge() {
+        let center = CGPoint(x: 20, y: 180)
+        let badge = Annotation(type: .stepBadge, badgeNumber: 1, center: center, diameter: 30, color: .green)
+        let end = CGPoint(x: 200, y: 200)
+        manager.add(badge)
+        for stroke in [
+            Annotation(type: .line, start: .zero, end: end, color: .red),
+            Annotation(type: .arrow, start: .zero, end: end, color: .red),
+            Annotation(type: .freehand, points: [.zero, .zero, CGPoint(x: 80, y: 80), end], color: .red)
+        ] {
+            manager.add(stroke)
+            XCTAssertEqual(manager.annotation(at: center)?.id, badge.id)
+            XCTAssertEqual(manager.annotation(at: CGPoint(x: 154, y: 150))?.id, stroke.id)
+            XCTAssertNil(manager.annotation(at: CGPoint(x: 215, y: 215)))
+        }
+    }
+
+    func testArrowheadAndThickFreehandStrokeRemainSelectable() {
+        let arrow = Annotation(type: .arrow, start: .zero, end: CGPoint(x: 80, y: 0), color: .red, lineWidth: 5)
+        manager.add(arrow)
+        XCTAssertEqual(manager.annotation(at: CGPoint(x: 60, y: 10), tolerance: 0)?.id, arrow.id)
+        let stroke = Annotation(type: .freehand, points: [.zero, CGPoint(x: 0, y: 100)], color: .red, lineWidth: 10)
+        manager.add(stroke)
+        XCTAssertEqual(manager.annotation(at: CGPoint(x: 4, y: 40), tolerance: 0)?.id, stroke.id)
+    }
+
     // MARK: - Rendering
 
     func testRenderDoesNotCrashWithNoAnnotations() {

@@ -48,9 +48,35 @@ final class AnnotationManager {
     }
 
     func annotation(at point: NSPoint, tolerance: CGFloat = 6) -> Annotation? {
-        annotations.reversed().first {
-            $0.rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+        annotations.reversed().first { annotation in
+            let radius = tolerance + annotation.lineWidth / 2
+            switch annotation.type {
+            case .line, .arrow:
+                guard let start = annotation.startPoint, let end = annotation.endPoint else { return false }
+                if Self.isNear(point, segmentFrom: start, to: end, radius: radius) { return true }
+                return annotation.type == .arrow &&
+                    Self.arrowhead(from: start, to: end, lineWidth: annotation.lineWidth).contains(point)
+            case .freehand:
+                guard annotation.rect.insetBy(dx: -radius, dy: -radius).contains(point),
+                      let points = annotation.points else { return false }
+                return zip(points, points.dropFirst()).contains { start, end in
+                    Self.isNear(point, segmentFrom: start, to: end, radius: radius)
+                }
+            default:
+                return annotation.rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point)
+            }
         }
+    }
+
+    private static func isNear(_ point: CGPoint, segmentFrom start: CGPoint, to end: CGPoint, radius: CGFloat) -> Bool {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let lengthSquared = dx * dx + dy * dy
+        let px = point.x - start.x
+        let py = point.y - start.y
+        guard lengthSquared > 0 else { return hypot(px, py) <= radius }
+        let t = min(1, max(0, (px * dx + py * dy) / lengthSquared))
+        return hypot(px - t * dx, py - t * dy) <= radius
     }
 
     func beginTransaction() {
@@ -197,7 +223,8 @@ final class AnnotationManager {
             context.move(to: start)
             context.addLine(to: end)
             context.strokePath()
-            drawArrowhead(in: context, from: start, to: end, size: max(10, annotation.lineWidth * 5))
+            context.addPath(Self.arrowhead(from: start, to: end, lineWidth: annotation.lineWidth))
+            context.fillPath()
         case .freehand:
             guard let points = annotation.points, points.count >= 2 else { return false }
             context.setStrokeColor(annotation.color.cgColor)
@@ -254,7 +281,8 @@ final class AnnotationManager {
         return true
     }
 
-    private func drawArrowhead(in context: CGContext, from start: CGPoint, to end: CGPoint, size: CGFloat) {
+    private static func arrowhead(from start: CGPoint, to end: CGPoint, lineWidth: CGFloat) -> CGPath {
+        let size = max(10, lineWidth * 5)
         let angle = atan2(end.y - start.y, end.x - start.x)
         let spreadAngle: CGFloat = .pi / 6  // 30 degrees
 
@@ -267,12 +295,12 @@ final class AnnotationManager {
             y: end.y - size * sin(angle + spreadAngle)
         )
 
-        context.beginPath()
-        context.move(to: end)
-        context.addLine(to: left)
-        context.addLine(to: right)
-        context.closePath()
-        context.fillPath()
+        let path = CGMutablePath()
+        path.move(to: end)
+        path.addLine(to: left)
+        path.addLine(to: right)
+        path.closeSubpath()
+        return path
     }
 
     private func renderBlur(_ annotation: Annotation, in context: CGContext, sourceImage: CGImage?) -> Bool {
