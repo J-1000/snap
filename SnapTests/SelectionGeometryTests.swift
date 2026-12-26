@@ -78,6 +78,25 @@ final class SelectionGeometryTests: XCTestCase {
         XCTAssertEqual(geo.anchorPoint(for: .bottomRight, in: sel), NSPoint(x: sel.minX, y: sel.maxY))
     }
 
+    func testResizeAcrossDisplayEdgesKeepsOppositeAnchorFixed() {
+        let selection = NSRect(x: 300, y: 200, width: 400, height: 300)
+        let cases: [(ResizeHandle, NSPoint, NSRect)] = [
+            (.right, NSPoint(x: 1100, y: 350), NSRect(x: 300, y: 200, width: 700, height: 300)),
+            (.left, NSPoint(x: -50, y: 350), NSRect(x: 0, y: 200, width: 700, height: 300)),
+            (.top, NSPoint(x: 500, y: 960), NSRect(x: 300, y: 200, width: 400, height: 600)),
+            (.bottom, NSPoint(x: 500, y: -70), NSRect(x: 300, y: 0, width: 400, height: 500)),
+            (.topRight, NSPoint(x: 1200, y: 960), NSRect(x: 300, y: 200, width: 700, height: 600)),
+            (.bottomLeft, NSPoint(x: -50, y: -70), NSRect(x: 0, y: 0, width: 700, height: 500)),
+        ]
+        for (handle, pointer, expected) in cases {
+            let anchor = geo.anchorPoint(for: handle, in: selection)
+            XCTAssertEqual(
+                geo.resizedRect(handle: handle, original: selection, anchor: anchor, current: pointer),
+                expected, "\(handle)"
+            )
+        }
+    }
+
     func testResizingPastAnchorIsContinuous() {
         // Dragging a corner handle through its anchor must invert smoothly with
         // no jump (regression guard for the "teleport" report that was refuted).

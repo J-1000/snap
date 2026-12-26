@@ -35,13 +35,17 @@ struct SelectionGeometry {
         return NSRect(x: x, y: y, width: side, height: side)
     }
 
-    /// Selection created by a drag, kept inside the originating display. A
-    /// constrained drag remains square even when the pointer leaves the view.
-    func drawingRect(from origin: NSPoint, to current: NSPoint, constrained: Bool) -> NSRect {
-        let target = NSPoint(
+    private func clampedPoint(_ current: NSPoint) -> NSPoint {
+        NSPoint(
             x: min(max(current.x, bounds.minX), bounds.maxX),
             y: min(max(current.y, bounds.minY), bounds.maxY)
         )
+    }
+
+    /// Selection created by a drag, kept inside the originating display. A
+    /// constrained drag remains square even when the pointer leaves the view.
+    func drawingRect(from origin: NSPoint, to current: NSPoint, constrained: Bool) -> NSRect {
+        let target = clampedPoint(current)
         guard constrained else {
             return normalizedRect(from: origin, to: target)
         }
@@ -110,7 +114,9 @@ struct SelectionGeometry {
         }
     }
 
-    func resizedRect(handle: ResizeHandle, original: NSRect, anchor: NSPoint, current: NSPoint) -> NSRect {
+    func resizedRect(handle: ResizeHandle, original: NSRect, anchor: NSPoint, current pointer: NSPoint) -> NSRect {
+        // Constrain the moving handle so the opposite edge stays anchored.
+        let current = clampedPoint(pointer)
         switch handle {
         case .topLeft, .topRight, .bottomRight, .bottomLeft:
             return normalizedRect(from: anchor, to: current)

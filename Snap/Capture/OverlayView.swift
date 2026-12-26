@@ -183,9 +183,11 @@ final class OverlayView: NSView {
             guard let selection = currentSelection else { return }
             let origin = NSPoint(x: current.x - offset.x, y: current.y - offset.y)
             currentSelection = geometry.clamped(NSRect(origin: origin, size: selection.size))
-        case .resizing:
+        case .resizing(let handle):
             guard let anchor = resizeAnchor, let original = resizeOriginalSelection else { return }
-            currentSelection = geometry.clamped(geometry.resizedRect(handle: handleFromDragMode(), original: original, anchor: anchor, current: current))
+            currentSelection = geometry.resizedRect(
+                handle: handle, original: original, anchor: anchor, current: current
+            )
         case .none:
             return
         }
@@ -320,12 +322,5 @@ final class OverlayView: NSView {
         updateAccessibilitySelection()
         needsDisplay = true
         refreshCursorRects()
-    }
-
-    private func handleFromDragMode() -> ResizeHandle {
-        if case .resizing(let handle) = dragMode {
-            return handle
-        }
-        return .bottomRight
     }
 }
