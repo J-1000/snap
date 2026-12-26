@@ -74,7 +74,8 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
             config.height = Int((filter.contentRect.height * CGFloat(filter.pointPixelScale)).rounded())
             config.ignoreShadowsSingleWindow = !options.includesShadow
             config.ignoreGlobalClipSingleWindow = true
-            config.shouldBeOpaque = options.background != .transparent
+            // ScreenCaptureKit backs translucent pixels with white when enabled.
+            config.shouldBeOpaque = options.background == .white
             if #available(macOS 14.2, *) {
                 config.includeChildWindows = true
             }
@@ -209,6 +210,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
             guard let image = output.hdrImage else {
                 throw CaptureError.captureFailed
             }
+            if let windowOptions {
+                return try Self.compositeHDRWindow(image, over: windowOptions.background)
+            }
             return image
         }
         #endif
@@ -252,6 +256,26 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
                 self?.finish(.failure(CaptureError.captureFailed))
             }
         }
+    }
+
+    /// SCScreenshotConfiguration has no background color. Preserve the HDR
+    /// image's extended range while filling the window's transparent areas.
+    static func compositeHDRWindow(_ image: CGImage, over background: WindowCaptureBackground) throws -> CGImage {
+        guard background != .transparent else { return image }
+        let bitmapInfo = CGBitmapInfo.floatComponents.rawValue
+            | CGBitmapInfo.byteOrder16Little.rawValue
+            | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
+              let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 16,
+                bytesPerRow: 0, space: space, bitmapInfo: bitmapInfo
+              ) else { throw CaptureError.captureFailed }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(background.color)
+        context.fill(bounds)
+        context.draw(image, in: bounds)
+        guard let result = context.makeImage() else { throw CaptureError.captureFailed }
+        return result
     }
 
     /// Resolve the capture exactly once. Whichever path — frame, start error,

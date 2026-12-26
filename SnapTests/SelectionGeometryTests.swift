@@ -110,3 +110,32 @@ final class SelectionGeometryTests: XCTestCase {
         XCTAssertEqual(after.width, 1, accuracy: 0.001)
     }
 }
+
+final class WindowCaptureOptionsTests: XCTestCase {
+    #if arch(arm64)
+    func testHDRWindowBackgroundPreservesHighlightsAndFillsTransparentPixels() throws {
+        let bitmapInfo = CGBitmapInfo.floatComponents.rawValue
+            | CGBitmapInfo.byteOrder16Little.rawValue
+            | CGImageAlphaInfo.premultipliedLast.rawValue
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.extendedSRGB))
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: 3, height: 1, bitsPerComponent: 16,
+            bytesPerRow: 0, space: space, bitmapInfo: bitmapInfo
+        ))
+        // A highlight above SDR white, a translucent shadow, and an empty pixel.
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: Float16.self)
+        let pixels: [Float16] = [2, 0, 0, 1, 0, 0, 0, 0.5, 0, 0, 0, 0]
+        for (index, value) in pixels.enumerated() { data[index] = value }
+        let image = try XCTUnwrap(context.makeImage())
+        XCTAssertTrue(try ScreenCapture.compositeHDRWindow(image, over: .transparent) === image)
+
+        for background in [WindowCaptureBackground.white, .black] {
+            let result = try ScreenCapture.compositeHDRWindow(image, over: background)
+            let bytes = try XCTUnwrap(result.dataProvider?.data) as Data
+            let values = bytes.withUnsafeBytes { Array($0.bindMemory(to: Float16.self).prefix(12)) }
+            let fill: Float16 = background == .white ? 1 : 0
+            XCTAssertEqual(values, [2, 0, 0, 1, fill / 2, fill / 2, fill / 2, 1, fill, fill, fill, 1])
+        }
+    }
+    #endif
+}
