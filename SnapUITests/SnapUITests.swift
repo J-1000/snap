@@ -65,5 +65,8 @@ final class SnapUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = [mode] + preferences
         app.launch()
+        // A menu-bar app can finish launching in the background.
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
     }
 }
