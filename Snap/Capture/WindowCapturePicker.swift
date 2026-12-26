@@ -51,15 +51,13 @@ enum WindowCapturePicker {
         alert.addButton(withTitle: "Capture")
         alert.addButton(withTitle: "Cancel")
 
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 92))
-        let windowPopup = NSPopUpButton(frame: NSRect(x: 0, y: 62, width: 360, height: 26))
+        let shadowButton = makeShadowButton(includesShadow: PreferencesManager.shared.windowCaptureIncludesShadow)
+        let popupY: CGFloat = shadowButton == nil ? 32 : 62
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: popupY + 30))
+        let windowPopup = NSPopUpButton(frame: NSRect(x: 0, y: popupY, width: 360, height: 26))
         windowPopup.menu = windowMenu(for: candidates.map { (displayName(for: $0), $0) })
         windowPopup.selectItem(at: 0)
         windowPopup.setAccessibilityLabel("Window to capture")
-
-        let shadowButton = NSButton(checkboxWithTitle: "Include window shadow", target: nil, action: nil)
-        shadowButton.frame = NSRect(x: 2, y: 32, width: 190, height: 24)
-        shadowButton.state = PreferencesManager.shared.windowCaptureIncludesShadow ? .on : .off
 
         let backgroundLabel = NSTextField(labelWithString: "Background:")
         backgroundLabel.frame = NSRect(x: 2, y: 2, width: 90, height: 22)
@@ -71,7 +69,7 @@ enum WindowCapturePicker {
         backgroundPopup.setAccessibilityLabel("Window capture background")
 
         accessory.addSubview(windowPopup)
-        accessory.addSubview(shadowButton)
+        if let shadowButton { accessory.addSubview(shadowButton) }
         accessory.addSubview(backgroundLabel)
         accessory.addSubview(backgroundPopup)
         alert.accessoryView = accessory
@@ -84,12 +82,23 @@ enum WindowCapturePicker {
             $0.title == backgroundPopup.titleOfSelectedItem
         } ?? .transparent
         let options = WindowCaptureOptions(
-            includesShadow: shadowButton.state == .on,
+            includesShadow: shadowButton?.state == .on,
             background: background
         )
-        PreferencesManager.shared.windowCaptureIncludesShadow = options.includesShadow
+        if shadowButton != nil {
+            PreferencesManager.shared.windowCaptureIncludesShadow = options.includesShadow
+        }
         PreferencesManager.shared.windowCaptureBackground = options.background.rawValue
         return WindowCaptureSelection(window: selectedWindow, options: options)
+    }
+
+    static func makeShadowButton(includesShadow: Bool) -> NSButton? {
+        // ScreenCaptureKit introduced ignoreShadowsSingleWindow in macOS 14.
+        guard #available(macOS 14.0, *) else { return nil }
+        let button = NSButton(checkboxWithTitle: "Include window shadow", target: nil, action: nil)
+        button.frame = NSRect(x: 2, y: 32, width: 190, height: 24)
+        button.state = includesShadow ? .on : .off
+        return button
     }
 
     static func windowMenu(for entries: [(title: String, window: AnyObject)]) -> NSMenu {

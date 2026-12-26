@@ -112,6 +112,18 @@ final class SelectionGeometryTests: XCTestCase {
 }
 
 final class WindowCaptureOptionsTests: XCTestCase {
+    @MainActor
+    func testShadowControlOnlyAppearsWhenTheSystemCanApplyIt() {
+        for enabled in [true, false] {
+            let button = WindowCapturePicker.makeShadowButton(includesShadow: enabled)
+            if #available(macOS 14.0, *) {
+                XCTAssertEqual(button?.state, enabled ? .on : .off)
+            } else {
+                XCTAssertNil(button)
+            }
+        }
+    }
+
     #if arch(arm64)
     func testHDRWindowBackgroundPreservesHighlightsAndFillsTransparentPixels() throws {
         let bitmapInfo = CGBitmapInfo.floatComponents.rawValue
