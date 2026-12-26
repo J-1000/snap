@@ -463,6 +463,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Composite the editor's annotations onto the capture (or return the
     /// capture unchanged) and refresh the last-capture cache once.
     private func flattenedOutput(from window: AnnotationWindow) -> CGImage? {
+        // A modal error would interrupt mouse tracking before the edit can finish.
+        guard !window.annotationView.hasActiveDrag else { return nil }
         guard let output = window.outputImage() else {
             OutputManager.showFailure("Could not render the edited screenshot. Your edits are still open.")
             return nil

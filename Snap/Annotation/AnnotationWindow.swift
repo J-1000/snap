@@ -190,6 +190,7 @@ final class AnnotationWindow: NSWindow {
     }
 
     func outputImage() -> CGImage? {
+        guard !annotationView.hasActiveDrag else { return nil }
         annotationView.commitActiveText()
         return annotationView.annotationManager.composite(
             onto: capturedImage,

@@ -46,6 +46,11 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
     private var cropDragOrigin: NSPoint?
     private var cropDragRect: NSRect?
 
+    /// Until mouse-up the preview can differ from the committed annotations and crop.
+    var hasActiveDrag: Bool {
+        dragOrigin != nil || cropDragOrigin != nil || selectionInteraction != nil
+    }
+
     private var activeTextField: NSTextField?
     private var textInsertionPoint: NSPoint? // image coords (top-left origin)
     private var stepBadgeCounter = 0 // resets each time the editor opens

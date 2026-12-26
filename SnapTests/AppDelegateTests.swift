@@ -66,6 +66,45 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertEqual(bitmap.pixelsHigh, 30)
     }
 
+    func testSaveDuringRedactionKeepsEditorOpenAndWritesOnlyAfterMouseUp() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let prefs = PreferencesManager.shared
+        let prior = prefs.saveDirectory
+        defer {
+            prefs.saveDirectory = prior
+            try? FileManager.default.removeItem(at: directory)
+        }
+        prefs.saveDirectory = directory
+        let delegate = AppDelegate()
+        let image = createTestImage(width: 120, height: 100)
+        let window = try XCTUnwrap(delegate.showAnnotationWindow(image: image, scaleFactor: 1))
+        defer { window.onClose?() }
+        let canvas = window.annotationView
+        canvas.currentTool = .redact
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: canvas.convert(CGPoint(x: x, y: y), to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        let save = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "s",
+            charactersIgnoringModifiers: "s", isARepeat: false, keyCode: 1))
+        canvas.mouseDown(with: try mouse(.leftMouseDown, 10, 90))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, 100, 10))
+        XCTAssertTrue(window.performKeyEquivalent(with: save))
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+        canvas.mouseUp(with: try mouse(.leftMouseUp, 100, 10))
+        XCTAssertTrue(window.performKeyEquivalent(with: save))
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        XCTAssertEqual(files.count, 1)
+        let saved = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: XCTUnwrap(files.first))))
+        let pixel = try XCTUnwrap(saved.colorAt(x: 60, y: 50)?.usingColorSpace(.sRGB))
+        XCTAssertLessThan(pixel.blueComponent, 0.01)
+        XCTAssertEqual(pixel.alphaComponent, 1)
+    }
+
     func testSaveIncludesCaptionStillInFieldEditor() throws {
         let delegate = AppDelegate()
         let image = createTestImage(width: 240, height: 120)

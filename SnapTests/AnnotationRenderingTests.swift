@@ -94,6 +94,41 @@ final class AnnotationRenderingTests: XCTestCase {
     }
 
     @MainActor
+    private func mouseEvent(_ type: NSEvent.EventType, at point: CGPoint, in window: AnnotationWindow) throws -> NSEvent {
+        let canvas = window.annotationView
+        let location = canvas.convert(CGPoint(x: point.x, y: canvas.bounds.height - point.y), to: nil)
+        return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+            clickCount: 1, pressure: 1))
+    }
+
+    @MainActor
+    func testOutputWaitsForRedactionAndCropToBeCommitted() throws {
+        let window = AnnotationWindow(image: whiteImage(width: 80, height: 60),
+                                      captureScaleFactor: 1, displayScaleFactor: 1, origin: .zero)
+        defer { window.close() }
+        let canvas = window.annotationView
+        let start = CGPoint(x: 10, y: 10)
+        let end = CGPoint(x: 60, y: 40)
+        canvas.currentTool = .redact
+        canvas.mouseDown(with: try mouseEvent(.leftMouseDown, at: start, in: window))
+        canvas.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: end, in: window))
+        XCTAssertNil(window.outputImage())
+        canvas.mouseUp(with: try mouseEvent(.leftMouseUp, at: end, in: window))
+        let masked = pixel(try XCTUnwrap(window.outputImage()), x: 25, y: 25)
+        XCTAssertEqual([masked.0, masked.1, masked.2, masked.3], [0, 0, 0, 255])
+
+        window.actionToolbar.onCrop?()
+        canvas.mouseDown(with: try mouseEvent(.leftMouseDown, at: start, in: window))
+        canvas.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: end, in: window))
+        XCTAssertNil(window.outputImage())
+        canvas.mouseUp(with: try mouseEvent(.leftMouseUp, at: end, in: window))
+        let cropped = try XCTUnwrap(window.outputImage())
+        XCTAssertEqual(cropped.width, 50)
+        XCTAssertEqual(cropped.height, 30)
+    }
+
+    @MainActor
     func testEditorRedactBlurCropAndSaveMatchesPreview() throws {
         let width = 180, height = 120
         let ctx = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
@@ -116,17 +151,9 @@ final class AnnotationRenderingTests: XCTestCase {
         defer { window.onClose?() }
         let canvas = window.annotationView
         func drag(from start: CGPoint, to end: CGPoint) throws {
-            for (type, p) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
-                let location = canvas.convert(CGPoint(x: p.x, y: CGFloat(height) - p.y), to: nil)
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
-                    clickCount: 1, pressure: 1))
-                switch type {
-                case .leftMouseDown: canvas.mouseDown(with: event)
-                case .leftMouseDragged: canvas.mouseDragged(with: event)
-                default: canvas.mouseUp(with: event)
-                }
-            }
+            canvas.mouseDown(with: try mouseEvent(.leftMouseDown, at: start, in: window))
+            canvas.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: end, in: window))
+            canvas.mouseUp(with: try mouseEvent(.leftMouseUp, at: end, in: window))
         }
         canvas.currentTool = .redact
         try drag(from: CGPoint(x: 8, y: 8), to: CGPoint(x: 78, y: 40))
