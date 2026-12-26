@@ -365,7 +365,8 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
 
     override func keyDown(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
-            switch event.charactersIgnoringModifiers {
+            // AppKit still applies Shift to charactersIgnoringModifiers.
+            switch event.charactersIgnoringModifiers?.lowercased() {
             case "z":
                 if event.modifierFlags.contains(.shift) {
                     annotationManager.redo()

@@ -129,6 +129,23 @@ final class AnnotationRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testShiftCommandZRestoresUndoneAnnotation() throws {
+        let canvas = AnnotationView(image: whiteImage(width: 80, height: 60))
+        let annotation = Annotation(type: .redact, rect: canvas.bounds, color: .white)
+        canvas.annotationManager.add(annotation)
+        func sendZ(_ character: String, flags: NSEvent.ModifierFlags) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: 0, context: nil, characters: character,
+                charactersIgnoringModifiers: character, isARepeat: false, keyCode: 6))
+            canvas.keyDown(with: event)
+        }
+        try sendZ("z", flags: .command)
+        XCTAssertTrue(canvas.annotationManager.annotations.isEmpty)
+        try sendZ("Z", flags: [.command, .shift])
+        XCTAssertEqual(canvas.annotationManager.annotations.first?.id, annotation.id)
+    }
+
+    @MainActor
     func testCropAndClearCropUndoWithoutRemovingEarlierRedaction() throws {
         let window = AnnotationWindow(image: whiteImage(width: 80, height: 60),
                                       captureScaleFactor: 1, displayScaleFactor: 1, origin: .zero)
