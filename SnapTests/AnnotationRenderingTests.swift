@@ -129,6 +129,49 @@ final class AnnotationRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testCopyShortcutTargetsCaptionSelectionWhileEditing() throws {
+        final class FieldEditor: NSTextView {
+            var copied: String?
+            override func copy(_ sender: Any?) {
+                copied = (string as NSString).substring(with: selectedRange())
+            }
+        }
+        @MainActor
+        final class Delegate: NSObject, NSWindowDelegate {
+            let editor = FieldEditor()
+            func windowWillReturnFieldEditor(_ sender: NSWindow, to client: Any?) -> Any? {
+                editor.isFieldEditor = true
+                return editor
+            }
+        }
+        let window = AnnotationWindow(image: whiteImage(width: 300, height: 100),
+                                      captureScaleFactor: 1, displayScaleFactor: 1, origin: .zero)
+        let delegate = Delegate()
+        window.delegate = delegate
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        var imageCopies = 0
+        window.onCopy = { imageCopies += 1 }
+        let canvas = window.annotationView
+        canvas.currentTool = .text
+        canvas.mouseDown(with: try mouseEvent(.leftMouseDown, at: CGPoint(x: 10, y: 10), in: window))
+        let editor = try XCTUnwrap(window.firstResponder as? FieldEditor)
+        XCTAssertTrue(editor === delegate.editor)
+        editor.string = "Selected text"
+        editor.setSelectedRange(NSRange(location: 0, length: 8))
+        let copy = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+            timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "c",
+            charactersIgnoringModifiers: "c", isARepeat: false, keyCode: 8))
+        XCTAssertTrue(window.performKeyEquivalent(with: copy))
+        XCTAssertEqual(editor.copied, "Selected")
+        XCTAssertTrue(window.firstResponder === editor)
+        XCTAssertEqual(imageCopies, 0)
+        canvas.commitActiveText()
+        XCTAssertTrue(window.performKeyEquivalent(with: copy))
+        XCTAssertEqual(imageCopies, 1)
+    }
+
+    @MainActor
     func testShiftCommandZRestoresUndoneAnnotation() throws {
         let canvas = AnnotationView(image: whiteImage(width: 80, height: 60))
         let annotation = Annotation(type: .redact, rect: canvas.bounds, color: .white)

@@ -236,6 +236,23 @@ final class AnnotationWindow: NSWindow {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        // This menu-bar app has no Edit menu. Let the active field editor handle
+        // text commands before the screenshot toolbar sees its Copy shortcut.
+        if let editor = firstResponder as? NSTextView, editor.isFieldEditor,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": editor.selectAll(self)
+            case "c": editor.copy(self)
+            case "x": editor.cut(self)
+            case "v": editor.paste(self)
+            default: return super.performKeyEquivalent(with: event)
+            }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 extension NSColor {
