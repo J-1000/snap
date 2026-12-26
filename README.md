@@ -6,7 +6,7 @@ A fast, native macOS screenshot tool built for power users. Area, window, full-s
 
 ### Capture
 - **Area selection** — click and drag to select a region, adjust with handles (with crosshair/resize cursors), arrow-key nudge, Shift to square, then press Return to capture
-- **Window capture** — choose an on-screen window, with configurable shadow and transparent/white/black background
+- **Window capture** — choose a transparent, white, or black background, including for HDR captures. On macOS 14 and later you can also toggle the window shadow.
 - **Full-screen capture** — instant capture of the primary/menu-bar display via global hotkey
 - **Delayed capture** — full-screen capture after a 5-second countdown for hover states and transient menus
 - **Repeat last area** — recapture the previous region, clamped safely if the display layout changed
@@ -16,7 +16,9 @@ A fast, native macOS screenshot tool built for power users. Area, window, full-s
 - **Multi-monitor support** — overlays all displays for per-display region selection
 - **Wide-gamut** — captures in the display's native (Display P3) color
 - **Optional HDR** — HDR screenshot capture on supported Apple-silicon Macs running macOS 26; SDR remains the default
-- **Post-capture HUD** — a draggable thumbnail with Annotate / Copy / Save / Pin so the editor and output actions are always reachable
+- **Post-capture HUD** — a draggable thumbnail with Annotate / Copy / Save / Pin. Snap excludes this thumbnail and its notifications from subsequent screen and area captures.
+
+If you copy something else while OCR or QR recognition is running, Snap keeps the newer clipboard contents.
 
 ### Annotation
 - **Rectangle / Ellipse** — outlined stroke, color selectable, Shift for a square/circle
@@ -30,8 +32,10 @@ A fast, native macOS screenshot tool built for power users. Area, window, full-s
 - **Editable annotations** — select, move, resize, recolor, duplicate, delete, and reorder existing markup
 - **Canvas controls** — zoom, trackpad/scrollbar pan, and non-destructive crop
 - **Annotation controls** — adjustable stroke width and text size, remembered between captures
-- **Undo / Redo / Delete** — visible controls plus the full ⌘Z / ⌘⇧Z history stack
+- **Undo / Redo / Delete** — ⌘Z and ⌘⇧Z step through annotations, crops, and Clear Crop in the order you made the edits.
 - The editor opens at the capture location, crisp on Retina
+
+Finish dragging before copying or saving. Snap ignores output shortcuts during a drag to avoid exporting unfinished redactions or crops. While editing a caption, ⌘C copies the selected text. Press Return to finish the caption before copying the screenshot.
 
 ### Output
 - **Copy to clipboard** (⌘C) — copies as PNG and TIFF, with optional retina downscale
