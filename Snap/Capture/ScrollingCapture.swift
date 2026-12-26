@@ -48,10 +48,9 @@ enum ScrollingCapture {
     static func verticalAdvance(from previous: CGImage, to next: CGImage) -> Int? {
         guard previous.width == next.width, previous.height == next.height else { return nil }
         let sampleWidth = 64
-        // Keep substantially more vertical detail than horizontal detail. Text
-        // baselines and one-pixel separators are the strongest overlap cues;
-        // collapsing them into a tiny square sample creates false matches.
-        let sampleHeight = min(previous.height, 512)
+        // Keep every source row. Scaling the height quantizes the estimated
+        // movement and can silently add or lose rows at each seam.
+        let sampleHeight = previous.height
         let maximumShift = Int(Double(sampleHeight) * 0.85)
         guard maximumShift >= 2 else { return nil }
         guard let previousSample = luminanceSample(previous, width: sampleWidth, height: sampleHeight),
@@ -59,36 +58,31 @@ enum ScrollingCapture {
             return nil
         }
 
-        let sameFrameError = meanAbsoluteError(
-            previousSample,
-            nextSample,
-            width: sampleWidth,
-            firstStartRow: 0,
-            secondStartRow: 0,
-            rowCount: sampleHeight
-        )
-        guard sameFrameError >= 2 else { return nil }
-
-        var bestShift = 0
-        var bestError = Double.greatestFiniteMagnitude
-        for shift in 2...maximumShift {
-            let overlap = sampleHeight - shift
-            let error = meanAbsoluteError(
-                previousSample,
-                nextSample,
-                width: sampleWidth,
-                firstStartRow: shift,
-                secondStartRow: 0,
-                rowCount: overlap
+        func error(at shift: Int, samplingAtMost limit: Int) -> Double {
+            meanAbsoluteError(
+                previousSample, nextSample, width: sampleWidth,
+                shift: shift, overlap: sampleHeight - shift, rowLimit: limit
             )
-            if error < bestError {
-                bestError = error
-                bestShift = shift
+        }
+        guard error(at: 0, samplingAtMost: sampleHeight) >= 2 else { return nil }
+
+        // Score every pixel offset using a sparse set of rows, then compare
+        // the strongest candidates over their entire overlap. This bounds
+        // the work on tall captures while retaining pixel-precise alignment.
+        let candidates = (1...maximumShift).map { shift in
+            (shift: shift, score: error(at: shift, samplingAtMost: 64))
+        }.sorted { $0.score < $1.score }
+        var bestShift: Int?
+        var bestError = 18.0
+        for candidate in candidates.prefix(8) {
+            let score = error(at: candidate.shift, samplingAtMost: sampleHeight)
+            if score < bestError {
+                bestError = score
+                bestShift = candidate.shift
+                if score == 0 { break }
             }
         }
-
-        guard bestShift > 0, bestError < 18 else { return nil }
-        return max(Int((Double(bestShift) / Double(sampleHeight) * Double(previous.height)).rounded()), 1)
+        return bestShift
     }
 
     static func stitch(frames: [CGImage], advances: [Int]) -> CGImage? {
@@ -158,16 +152,18 @@ enum ScrollingCapture {
         _ first: [UInt8],
         _ second: [UInt8],
         width: Int,
-        firstStartRow: Int,
-        secondStartRow: Int,
-        rowCount: Int
+        shift: Int,
+        overlap: Int,
+        rowLimit: Int
     ) -> Double {
         let horizontalInset = width / 10
         let comparedWidth = width - horizontalInset * 2
         var difference = 0
-        for row in 0..<rowCount {
-            let firstOffset = (firstStartRow + row) * width
-            let secondOffset = (secondStartRow + row) * width
+        let rowCount = min(overlap, rowLimit)
+        for index in 0..<rowCount {
+            let row = index * overlap / rowCount
+            let firstOffset = (shift + row) * width
+            let secondOffset = row * width
             for column in horizontalInset..<(width - horizontalInset) {
                 difference += abs(Int(first[firstOffset + column]) - Int(second[secondOffset + column]))
             }

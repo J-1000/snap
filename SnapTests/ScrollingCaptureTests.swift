@@ -81,6 +81,28 @@ final class ScrollingCaptureTests: XCTestCase {
         XCTAssertEqual(advance ?? 0, 80, accuracy: 5)
     }
 
+    func testTallFramesPreserveEveryRowAcrossNonMultipleOfFourAdvances() throws {
+        let offsets = [0, 321, 643, 966]
+        let document = makeDocumentImage(width: 120, height: 2048 + 966)
+        let frames = try offsets.map { offset in
+            try XCTUnwrap(document.cropping(to: CGRect(x: 0, y: offset, width: 120, height: 2048)))
+        }
+        let advances = try zip(frames, frames.dropFirst()).map { previous, next in
+            try XCTUnwrap(ScrollingCapture.verticalAdvance(from: previous, to: next))
+        }
+        XCTAssertEqual(advances, [321, 322, 323])
+
+        let stitched = try XCTUnwrap(ScrollingCapture.stitch(frames: frames, advances: advances))
+        XCTAssertEqual(stitched.height, document.height)
+        let expected = NSBitmapImageRep(cgImage: document)
+        let actual = NSBitmapImageRep(cgImage: stitched)
+        for seam in offsets.dropFirst() {
+            for row in (seam - 4)...(seam + 4) {
+                XCTAssertEqual(actual.colorAt(x: 52, y: row), expected.colorAt(x: 52, y: row), "Row \(row)")
+            }
+        }
+    }
+
     func testTwoPixelChangingFramesHaveNoMeasurableOverlap() {
         let first = makeSolidImage(width: 80, height: 2, color: .black)
         let second = makeSolidImage(width: 80, height: 2, color: .white)
