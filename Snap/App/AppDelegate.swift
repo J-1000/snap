@@ -1,5 +1,12 @@
 import AppKit
 
+extension ProcessInfo {
+    var isRunningSnapTests: Bool {
+        environment["XCTestConfigurationFilePath"] != nil ||
+            arguments.contains { $0.hasPrefix("--ui-testing-") }
+    }
+}
+
 @MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBarController: StatusBarController?
@@ -31,9 +38,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // App-hosted unit tests launch Snap before loading the test bundle.
         // Keep that host inert: tests must not install a global event tap,
         // prompt for Screen Recording permission, or create menu-bar UI.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
-            return
-        }
+        guard !ProcessInfo.processInfo.isRunningSnapTests else { return }
 
         historyStore = .shared
         statusBarController = StatusBarController()
@@ -124,7 +129,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+        guard !ProcessInfo.processInfo.isRunningSnapTests,
               !hotKeyManager.isRunning,
               HotKeyManager.hasAccessibilityPermission else {
             return

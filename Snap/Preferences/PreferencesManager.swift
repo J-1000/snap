@@ -9,7 +9,14 @@ struct SavedCaptureArea: Equatable {
 
 @MainActor
 final class PreferencesManager {
-    static let shared = PreferencesManager()
+    static let shared: PreferencesManager = {
+        guard ProcessInfo.processInfo.isRunningSnapTests else { return PreferencesManager() }
+        // App-hosted tests otherwise read and mutate the installed app's preferences.
+        let suite = "com.snap.app.test-preferences"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return PreferencesManager(defaults: defaults)
+    }()
 
     private let defaults: UserDefaults
 

@@ -136,7 +136,15 @@ final class AppDelegateTests: XCTestCase {
     }
 
     func testHandleCapturedImageCachesLastImageWithoutUI() {
-        let delegate = AppDelegate()
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate(capturePasteboard: board)
+        let prefs = PreferencesManager.shared
+        let prior = (prefs.reviewBeforeOutput, prefs.autoSaveAfterCapture, prefs.copyToClipboardAfterCapture)
+        defer { (prefs.reviewBeforeOutput, prefs.autoSaveAfterCapture, prefs.copyToClipboardAfterCapture) = prior }
+        prefs.reviewBeforeOutput = false
+        prefs.autoSaveAfterCapture = false
+        prefs.copyToClipboardAfterCapture = true
         let image = createTestImage(width: 42, height: 24)
 
         delegate.handleCapturedImage(image, scaleFactor: 2.0, showUI: false)
@@ -144,10 +152,13 @@ final class AppDelegateTests: XCTestCase {
         XCTAssertEqual(OutputManager.lastCapturedImage?.width, 42)
         XCTAssertEqual(OutputManager.lastCapturedImage?.height, 24)
         XCTAssertEqual(OutputManager.lastCapturedScaleFactor, 2.0)
+        XCTAssertNotNil(board.data(forType: .png))
     }
 
-    func testHandleCapturedImageAutoSavesWhenEnabled() {
-        let delegate = AppDelegate()
+    func testHandleCapturedImageAutoSavesWhenEnabled() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate(capturePasteboard: board)
         let image = createTestImage(width: 10, height: 10)
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
@@ -156,7 +167,9 @@ final class AppDelegateTests: XCTestCase {
         let originalAutoSave = prefs.autoSaveAfterCapture
         let originalCopy = prefs.copyToClipboardAfterCapture
         let originalFormat = prefs.imageFormat
+        let originalReview = prefs.reviewBeforeOutput
         defer {
+            prefs.reviewBeforeOutput = originalReview
             prefs.saveDirectory = originalSaveDirectory
             prefs.autoSaveAfterCapture = originalAutoSave
             prefs.copyToClipboardAfterCapture = originalCopy
@@ -164,7 +177,8 @@ final class AppDelegateTests: XCTestCase {
             try? FileManager.default.removeItem(at: tempDir)
         }
 
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        prefs.reviewBeforeOutput = false
         prefs.saveDirectory = tempDir
         prefs.autoSaveAfterCapture = true
         prefs.copyToClipboardAfterCapture = false
@@ -172,8 +186,9 @@ final class AppDelegateTests: XCTestCase {
 
         delegate.handleCapturedImage(image, scaleFactor: 1.0, showUI: false)
 
-        let contents = (try? FileManager.default.contentsOfDirectory(atPath: tempDir.path)) ?? []
+        let contents = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
         XCTAssertFalse(contents.isEmpty)
+        XCTAssertNil(board.data(forType: .png))
     }
 
     func testEditorScaleKeepsOversizedCaptureAndToolbarsVisible() {

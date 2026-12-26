@@ -178,6 +178,10 @@ final class CaptureHistoryStore {
     }
 
     private static var defaultDirectory: URL {
+        // Opening Preferences can initialize and clear the shared store.
+        if ProcessInfo.processInfo.isRunningSnapTests {
+            return FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         return base.appendingPathComponent("Snap", isDirectory: true)
