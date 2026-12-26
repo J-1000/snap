@@ -129,6 +129,37 @@ final class AnnotationRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testCropAndClearCropUndoWithoutRemovingEarlierRedaction() throws {
+        let window = AnnotationWindow(image: whiteImage(width: 80, height: 60),
+                                      captureScaleFactor: 1, displayScaleFactor: 1, origin: .zero)
+        defer { window.close() }
+        let canvas = window.annotationView
+        let redaction = Annotation(type: .redact, rect: CGRect(x: 12, y: 12, width: 20, height: 15), color: .white)
+        canvas.annotationManager.add(redaction)
+        let crop = CGRect(x: 5, y: 10, width: 50, height: 30)
+        let end = CGPoint(x: crop.maxX, y: crop.maxY)
+        window.actionToolbar.onCrop?()
+        canvas.mouseDown(with: try mouseEvent(.leftMouseDown, at: crop.origin, in: window))
+        canvas.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: end, in: window))
+        canvas.mouseUp(with: try mouseEvent(.leftMouseUp, at: end, in: window))
+        XCTAssertEqual(canvas.cropRect, crop)
+
+        window.editingToolbar.onUndo?()
+        XCTAssertNil(canvas.cropRect)
+        XCTAssertEqual(canvas.annotationManager.annotations.first?.id, redaction.id)
+        window.editingToolbar.onRedo?()
+        XCTAssertEqual(canvas.cropRect, crop)
+        window.actionToolbar.onClearCrop?()
+        XCTAssertNil(canvas.cropRect)
+        window.editingToolbar.onUndo?()
+        XCTAssertEqual(canvas.cropRect, crop)
+        window.editingToolbar.onRedo?()
+        XCTAssertNil(canvas.cropRect)
+        let masked = pixel(try XCTUnwrap(window.outputImage()), x: 20, y: 20)
+        XCTAssertEqual([masked.0, masked.1, masked.2, masked.3], [0, 0, 0, 255])
+    }
+
+    @MainActor
     func testEditorRedactBlurCropAndSaveMatchesPreview() throws {
         let width = 180, height = 120
         let ctx = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,

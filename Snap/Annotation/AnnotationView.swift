@@ -22,7 +22,7 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
             needsDisplay = true
         }
     }
-    private(set) var cropRect: NSRect?
+    var cropRect: NSRect? { annotationManager.cropRect }
     var currentColor: NSColor = .systemRed
     var currentLineWidth: CGFloat = 2
     var currentFontSize: CGFloat = 16
@@ -65,6 +65,7 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
                self.annotationManager.annotation(withID: selectedID) == nil {
                 self.selectAnnotation(nil)
             }
+            self.onCropChanged?(self.cropRect, self.isCropping)
             self.onHistoryChanged?(
                 self.annotationManager.canUndo,
                 self.annotationManager.canRedo
@@ -283,7 +284,7 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
     override func mouseUp(with event: NSEvent) {
         if cropDragOrigin != nil {
             if let cropDragRect, cropDragRect.width > 2, cropDragRect.height > 2 {
-                cropRect = cropDragRect.integral.intersection(bounds)
+                annotationManager.setCrop(cropDragRect.integral.intersection(bounds))
             }
             cropDragOrigin = nil
             cropDragRect = nil
@@ -421,7 +422,7 @@ final class AnnotationView: NSView, NSTextFieldDelegate {
     }
 
     func clearCrop() {
-        cropRect = nil
+        annotationManager.setCrop(nil)
         cropDragOrigin = nil
         cropDragRect = nil
         isCropping = false

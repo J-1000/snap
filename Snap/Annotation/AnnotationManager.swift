@@ -1,13 +1,20 @@
 import AppKit
 
 final class AnnotationManager {
-    private(set) var annotations: [Annotation] = [] {
+    private struct EditState {
+        var annotations: [Annotation] = []
+        var cropRect: NSRect?
+    }
+
+    private var state = EditState() {
         didSet { compositeCache = nil }
     }
-    private var undoStack: [[Annotation]] = []
-    private var redoStack: [[Annotation]] = []
+    var annotations: [Annotation] { state.annotations }
+    var cropRect: NSRect? { state.cropRect }
+    private var undoStack: [EditState] = []
+    private var redoStack: [EditState] = []
     private var compositeCache: CGImage?
-    private var transactionSnapshot: [Annotation]?
+    private var transactionSnapshot: EditState?
 
     /// Shared Core Image context — expensive to construct, so reuse one across
     /// blur renders and live previews instead of allocating per frame.
@@ -16,18 +23,23 @@ final class AnnotationManager {
     var onChanged: (() -> Void)?
 
     func add(_ annotation: Annotation) {
-        undoStack.append(annotations)
-        redoStack.removeAll()
-        annotations.append(annotation)
+        recordUndoForMutation()
+        state.annotations.append(annotation)
+        onChanged?()
+    }
+
+    func setCrop(_ rect: NSRect?) {
+        guard rect != cropRect else { return }
+        recordUndoForMutation()
+        state.cropRect = rect
         onChanged?()
     }
 
     /// Remove the most recently added annotation (delete/backspace in the editor).
     func removeLast() {
         guard !annotations.isEmpty else { return }
-        undoStack.append(annotations)
-        redoStack.removeAll()
-        annotations.removeLast()
+        recordUndoForMutation()
+        state.annotations.removeLast()
         onChanged?()
     }
 
@@ -43,7 +55,7 @@ final class AnnotationManager {
 
     func beginTransaction() {
         guard transactionSnapshot == nil else { return }
-        transactionSnapshot = annotations
+        transactionSnapshot = state
     }
 
     func commitTransaction() {
@@ -51,12 +63,13 @@ final class AnnotationManager {
         transactionSnapshot = nil
         undoStack.append(snapshot)
         redoStack.removeAll()
+        onChanged?()
     }
 
     func cancelTransaction() {
         guard let snapshot = transactionSnapshot else { return }
         transactionSnapshot = nil
-        annotations = snapshot
+        state = snapshot
         onChanged?()
     }
 
@@ -64,7 +77,7 @@ final class AnnotationManager {
     func replace(_ annotation: Annotation) -> Bool {
         guard let index = annotations.firstIndex(where: { $0.id == annotation.id }) else { return false }
         recordUndoForMutation()
-        annotations[index] = annotation
+        state.annotations[index] = annotation
         onChanged?()
         return true
     }
@@ -73,7 +86,7 @@ final class AnnotationManager {
     func remove(id: UUID) -> Bool {
         guard let index = annotations.firstIndex(where: { $0.id == id }) else { return false }
         recordUndoForMutation()
-        annotations.remove(at: index)
+        state.annotations.remove(at: index)
         onChanged?()
         return true
     }
@@ -90,7 +103,7 @@ final class AnnotationManager {
         guard let annotation = annotation(withID: id) else { return nil }
         let copy = annotation.duplicated(offset: offset)
         recordUndoForMutation()
-        annotations.append(copy)
+        state.annotations.append(copy)
         onChanged?()
         return copy.id
     }
@@ -100,7 +113,7 @@ final class AnnotationManager {
         guard let index = annotations.firstIndex(where: { $0.id == id }),
               index < annotations.count - 1 else { return false }
         recordUndoForMutation()
-        annotations.swapAt(index, index + 1)
+        state.annotations.swapAt(index, index + 1)
         onChanged?()
         return true
     }
@@ -109,30 +122,30 @@ final class AnnotationManager {
     func sendBackward(id: UUID) -> Bool {
         guard let index = annotations.firstIndex(where: { $0.id == id }), index > 0 else { return false }
         recordUndoForMutation()
-        annotations.swapAt(index, index - 1)
+        state.annotations.swapAt(index, index - 1)
         onChanged?()
         return true
     }
 
     private func recordUndoForMutation() {
         guard transactionSnapshot == nil else { return }
-        undoStack.append(annotations)
+        undoStack.append(state)
         redoStack.removeAll()
     }
 
     func undo() {
         transactionSnapshot = nil
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(annotations)
-        annotations = previous
+        redoStack.append(state)
+        state = previous
         onChanged?()
     }
 
     func redo() {
         transactionSnapshot = nil
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(annotations)
-        annotations = next
+        undoStack.append(state)
+        state = next
         onChanged?()
     }
 
