@@ -146,7 +146,9 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         let sourceRect = Self.sourceRect(for: rect, in: screenFrame)
         let pixelSize = Self.pixelSize(for: rect, scaleFactor: scaleFactor)
 
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let feedbackIDs = CaptureFeedbackPanel.visibleWindowIDs
+        let feedbackWindows = content.windows.filter { feedbackIDs.contains($0.windowID) }
+        let filter = SCContentFilter(display: display, excludingWindows: feedbackWindows)
         let config = SCStreamConfiguration()
         config.sourceRect = sourceRect
         config.width = pixelSize.width

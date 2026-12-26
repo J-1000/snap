@@ -244,7 +244,7 @@ final class OutputManager {
 
     private static func showNotificationPanel(text: String) {
         // Use a transient floating panel as notification
-        let panel = NSPanel(
+        let panel = CaptureFeedbackPanel(
             contentRect: NSRect(x: 0, y: 0, width: 280, height: 50),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,

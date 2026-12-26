@@ -1,10 +1,21 @@
 import AppKit
 
+/// Transient feedback must never become part of the next display capture.
+/// Editors and user-pinned references remain ordinary capturable windows.
+class CaptureFeedbackPanel: NSPanel {
+    static var visibleWindowIDs: Set<CGWindowID> {
+        Set(NSApp.windows.compactMap { window in
+            guard window is CaptureFeedbackPanel, window.isVisible else { return nil }
+            return CGWindowID(exactly: window.windowNumber)
+        })
+    }
+}
+
 /// A small, auto-dismissing floating panel shown after a capture so the shot —
 /// and the annotation editor — is always reachable, even when the capture was
 /// automatically copied or saved. Click the thumbnail (or Annotate) to open the
 /// full editor.
-final class CaptureHUD: NSPanel {
+final class CaptureHUD: CaptureFeedbackPanel {
     var onAnnotate: (() -> Void)?
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?

@@ -4,6 +4,27 @@ import XCTest
 @MainActor
 final class AppDelegateTests: XCTestCase {
 
+    func testCaptureExcludesVisibleHUDAndNotificationButKeepsPinnedReferences() {
+        let image = createTestImage(width: 80, height: 60)
+        let hud = CaptureHUD(image: image)
+        let pin = PinnedScreenshotWindow(image: image, scaleFactor: 1)
+        defer { hud.orderOut(nil); pin.orderOut(nil) }
+        hud.present()
+        pin.orderFrontRegardless()
+        let before = CaptureFeedbackPanel.visibleWindowIDs
+        XCTAssertTrue(before.contains(CGWindowID(hud.windowNumber)))
+        XCTAssertFalse(before.contains(CGWindowID(pin.windowNumber)))
+
+        let prefs = PreferencesManager.shared
+        let original = prefs.showNotifications
+        defer { prefs.showNotifications = original }
+        prefs.showNotifications = true
+        OutputManager.showNotification(title: "Snap", text: "Test")
+        XCTAssertEqual(CaptureFeedbackPanel.visibleWindowIDs.subtracting(before).count, 1)
+        hud.orderOut(nil)
+        XCTAssertFalse(CaptureFeedbackPanel.visibleWindowIDs.contains(CGWindowID(hud.windowNumber)))
+    }
+
     func testSameTitleWindowsKeepTheirIdentitiesInThePicker() {
         let windows = [NSObject(), NSObject(), NSObject()]
         let popup = NSPopUpButton()
