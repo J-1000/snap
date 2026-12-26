@@ -368,7 +368,7 @@ final class PreferencesWindow: NSWindowController {
 
 /// Keyboard-first shortcut recorder used by Preferences. Clicking it focuses
 /// the control; the next key-down plus modifiers becomes the candidate binding.
-private final class ShortcutRecorder: NSButton {
+final class ShortcutRecorder: NSButton {
     var shortcut: HotKeyManager.HotKey {
         didSet { updateTitle() }
     }
@@ -393,6 +393,14 @@ private final class ShortcutRecorder: NSButton {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         title = "Press shortcut…"
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let window, window.firstResponder === self, event.type == .keyDown else {
+            return super.performKeyEquivalent(with: event)
+        }
+        keyDown(with: event)
+        return true
     }
 
     override func keyDown(with event: NSEvent) {

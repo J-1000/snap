@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import CoreGraphics
 import Carbon.HIToolbox
 @testable import Snap
@@ -14,6 +15,34 @@ final class HotKeyManagerTests: XCTestCase {
 
     func testFullScreenCaptureExactMatch() {
         XCTAssertEqual(HotKeyManager.matchedAction(keyCode: fullScreenKey, flags: cmdShiftAlt), .fullScreen)
+    }
+
+    @MainActor
+    func testExistingBindingReachesShortcutRecorderAndResumesAfterFocusLeaves() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let recorder = ShortcutRecorder(shortcut: .areaCapture)
+        window.contentView = recorder
+        var recorded: HotKeyManager.HotKey?
+        recorder.onShortcutRecorded = { recorded = $0 }
+        XCTAssertTrue(window.makeFirstResponder(recorder))
+
+        let binding = PreferencesManager.shared.fullScreenCaptureShortcut
+        func action() -> HotKeyManager.Action? {
+            HotKeyManager.captureAction(keyCode: binding.keyCode, flags: binding.modifiers,
+                                        firstResponder: window.firstResponder)
+        }
+        XCTAssertNil(action())
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+            modifierFlags: [.command, .option, .shift], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "#", charactersIgnoringModifiers: "#", isARepeat: false,
+            keyCode: binding.keyCode))
+        XCTAssertTrue(window.performKeyEquivalent(with: event))
+        XCTAssertEqual(recorded, binding)
+        XCTAssertNotNil(HotKeyManager.validationError(for: try XCTUnwrap(recorded), conflictingWith: binding))
+        XCTAssertEqual(action(), .fullScreen)
     }
 
     func testSupersetModifiersAreRejected() {

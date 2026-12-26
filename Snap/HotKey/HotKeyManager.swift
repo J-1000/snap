@@ -144,6 +144,15 @@ final class HotKeyManager {
 
     init() {}
 
+    /// Let the recorder receive existing bindings so it can check conflicts.
+    static func captureAction(keyCode: CGKeyCode, flags: CGEventFlags, firstResponder: NSResponder?) -> Action? {
+        guard !(firstResponder is ShortcutRecorder) else { return nil }
+        let prefs = PreferencesManager.shared
+        return matchedAction(keyCode: keyCode, flags: flags,
+                             areaShortcut: prefs.areaCaptureShortcut,
+                             fullScreenShortcut: prefs.fullScreenCaptureShortcut)
+    }
+
     @discardableResult
     func start() -> Bool {
         if eventTap != nil { return true }
@@ -168,18 +177,12 @@ final class HotKeyManager {
                     return Unmanaged.passUnretained(event)
                 }
                 let keyCode = CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode))
-                let shortcuts = MainActor.assumeIsolated {
-                    let prefs = PreferencesManager.shared
-                    return (prefs.areaCaptureShortcut, prefs.fullScreenCaptureShortcut)
+                let flags = event.flags
+                let action = MainActor.assumeIsolated {
+                    HotKeyManager.captureAction(keyCode: keyCode, flags: flags,
+                                                firstResponder: NSApp.keyWindow?.firstResponder)
                 }
-                guard let action = HotKeyManager.matchedAction(
-                    keyCode: keyCode,
-                    flags: event.flags,
-                    areaShortcut: shortcuts.0,
-                    fullScreenShortcut: shortcuts.1
-                ) else {
-                    return Unmanaged.passUnretained(event)
-                }
+                guard let action else { return Unmanaged.passUnretained(event) }
                 Task { @MainActor in
                     manager.perform(action)
                 }
