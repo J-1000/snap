@@ -1,8 +1,11 @@
 import AppKit
+import Combine
 
 @MainActor
-final class CaptureHistoryWindowController: NSWindowController {
+final class CaptureHistoryWindowController: NSWindowController, NSWindowDelegate {
     private let store: CaptureHistoryStore
+    private var observation: AnyCancellable?
+    private var thumbnails: [UUID: NSImage] = [:]
     private let entriesStack = NSStackView()
     private let clearButton = NSButton()
 
@@ -19,6 +22,7 @@ final class CaptureHistoryWindowController: NSWindowController {
         window.center()
         window.isReleasedWhenClosed = false
         super.init(window: window)
+        window.delegate = self
         setupUI()
     }
 
@@ -26,8 +30,15 @@ final class CaptureHistoryWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError() }
 
     override func showWindow(_ sender: Any?) {
+        observation = store.observeChanges { [weak self] in self?.reload() }
         reload()
         super.showWindow(sender)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        observation = nil
+        removeRows()
+        thumbnails.removeAll()
     }
 
     private func setupUI() {
@@ -82,20 +93,26 @@ final class CaptureHistoryWindowController: NSWindowController {
         ])
     }
 
-    private func reload() {
+    private func removeRows() {
         for view in entriesStack.arrangedSubviews {
             entriesStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
+    }
 
+    private func reload() {
+        removeRows()
         clearButton.isEnabled = store.canClear
         guard store.isEnabled() else {
+            thumbnails.removeAll()
             entriesStack.addArrangedSubview(messageLabel(
                 "Capture history is off. Enable it in Preferences to keep up to 20 recent captures."
             ))
             return
         }
 
+        let currentIDs = Set(store.entries.map(\.id))
+        thumbnails = thumbnails.filter { currentIDs.contains($0.key) }
         guard !store.entries.isEmpty else {
             entriesStack.addArrangedSubview(messageLabel("No captures in history yet."))
             return
@@ -130,9 +147,13 @@ final class CaptureHistoryWindowController: NSWindowController {
         thumbnail.imageAlignment = .alignCenter
         thumbnail.wantsLayer = true
         thumbnail.layer?.backgroundColor = NSColor.black.cgColor
-        thumbnail.image = store.image(for: entry).map {
-            NSImage(cgImage: $0, size: NSSize(width: entry.pixelWidth, height: entry.pixelHeight))
+        // Keep only small previews while the window is open. Actions fetch the full image.
+        if thumbnails[entry.id] == nil, let preview = store.image(for: entry, maximumPixelSize: 200) {
+            // The preview is already at 2× for the 100-point image view.
+            let size = NSSize(width: CGFloat(preview.width) / 2, height: CGFloat(preview.height) / 2)
+            thumbnails[entry.id] = NSImage(cgImage: preview, size: size)
         }
+        thumbnail.image = thumbnails[entry.id]
         thumbnail.setAccessibilityLabel("Screenshot from \(Self.dateFormatter.string(from: entry.createdAt))")
         NSLayoutConstraint.activate([
             thumbnail.widthAnchor.constraint(equalToConstant: 100),
@@ -170,7 +191,6 @@ final class CaptureHistoryWindowController: NSWindowController {
         })
         row.addArrangedSubview(actionButton(title: "Delete") { [weak self] in
             self?.store.remove(entry)
-            self?.reload()
         })
         return row
     }
@@ -193,10 +213,7 @@ final class CaptureHistoryWindowController: NSWindowController {
         alert.addButton(withTitle: "Cancel")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
-                self?.store.clear()
-                self?.reload()
-            }
+            self?.store.clear()
         }
     }
 

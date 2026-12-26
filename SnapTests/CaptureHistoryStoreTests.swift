@@ -70,6 +70,65 @@ final class CaptureHistoryStoreTests: XCTestCase {
         }
     }
 
+    func testOpenHistoryAndPreferencesTrackExternalChanges() throws {
+        var enabled = true
+        let store = CaptureHistoryStore(directory: directory, isEnabled: { enabled })
+        let history = CaptureHistoryWindowController(store: store)
+        let preferences = PreferencesWindow(historyStore: store)
+        defer {
+            history.close()
+            preferences.close()
+        }
+        history.showWindow(nil)
+        preferences.showWindow(nil)
+        let content = try XCTUnwrap(history.window?.contentView)
+        let settings = try XCTUnwrap(preferences.window?.contentView)
+        let clear = try XCTUnwrap(descendants(of: settings, matching: NSButton.self)
+            .first { $0.title == "Clear Capture History…" })
+        func previews() -> [NSImage] {
+            descendants(of: content, matching: NSImageView.self).compactMap(\.image)
+        }
+
+        XCTAssertFalse(clear.isEnabled)
+        let image = makeImage(width: 640, height: 480)
+        let entry = try XCTUnwrap(store.record(image, scaleFactor: 2))
+        XCTAssertTrue(clear.isEnabled)
+        let preview = try XCTUnwrap(previews().first)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(preview.representations.first).pixelsWide, 200)
+        XCTAssertEqual(store.image(for: entry)?.width, 640)
+
+        store.remove(entry)
+        XCTAssertTrue(previews().isEmpty)
+        XCTAssertFalse(clear.isEnabled)
+        store.record(image, scaleFactor: 2)
+        XCTAssertEqual(previews().count, 1)
+        XCTAssertTrue(store.clear())
+        XCTAssertTrue(previews().isEmpty)
+        XCTAssertFalse(clear.isEnabled)
+
+        store.record(image, scaleFactor: 2)
+        enabled = false
+        store.historyPreferenceChanged()
+        XCTAssertTrue(previews().isEmpty)
+        XCTAssertFalse(clear.isEnabled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+    }
+
+    func testClosedHistoryDropsRowsUntilReopened() throws {
+        let store = CaptureHistoryStore(directory: directory, isEnabled: { true })
+        let history = CaptureHistoryWindowController(store: store)
+        store.record(makeImage(width: 20, height: 20), scaleFactor: 1)
+        history.showWindow(nil)
+        let content = try XCTUnwrap(history.window?.contentView)
+        XCTAssertEqual(descendants(of: content, matching: NSImageView.self).count, 1)
+        history.close()
+        store.record(makeImage(width: 40, height: 40), scaleFactor: 1)
+        XCTAssertTrue(descendants(of: content, matching: NSImageView.self).isEmpty)
+        history.showWindow(nil)
+        defer { history.close() }
+        XCTAssertEqual(descendants(of: content, matching: NSImageView.self).count, 2)
+    }
+
     private func descendants<T: NSView>(of view: NSView, matching type: T.Type) -> [T] {
         view.subviews.flatMap { child in
             if let match = child as? T { return [match] }

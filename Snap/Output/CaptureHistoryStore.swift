@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ImageIO
 
 struct CaptureHistoryEntry: Codable, Equatable, Identifiable {
@@ -23,6 +24,7 @@ final class CaptureHistoryStore {
     private var needsRecovery = false
     private let fileManager: FileManager
     private let indexFilename = "index.json"
+    private let changes = PassthroughSubject<Void, Never>()
 
     private(set) var entries: [CaptureHistoryEntry] = []
     var canClear: Bool { needsRecovery || !entries.isEmpty }
@@ -50,12 +52,26 @@ final class CaptureHistoryStore {
         }
     }
 
+    func observeChanges(_ observer: @escaping @MainActor () -> Void) -> AnyCancellable {
+        changes.sink { observer() }
+    }
+
+    func historyPreferenceChanged() {
+        if isEnabled() {
+            changes.send()
+        } else {
+            clear()
+        }
+    }
+
     @discardableResult
     func record(_ image: CGImage, scaleFactor: CGFloat) -> CaptureHistoryEntry? {
         guard isEnabled() else {
             clear()
             return nil
         }
+        // A failed operation can also change the entries or enable Clear for a retry.
+        defer { changes.send() }
         if needsRecovery {
             loadIndex()
             guard !needsRecovery else { return nil }
@@ -85,13 +101,20 @@ final class CaptureHistoryStore {
         }
     }
 
-    func image(for entry: CaptureHistoryEntry) -> CGImage? {
+    func image(for entry: CaptureHistoryEntry, maximumPixelSize: Int? = nil) -> CGImage? {
         let url = directory.appendingPathComponent(entry.filename)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        if let maximumPixelSize {
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize,
+            ] as CFDictionary)
+        }
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     func remove(_ entry: CaptureHistoryEntry) {
+        defer { changes.send() }
         do {
             try removeIfPresent(directory.appendingPathComponent(entry.filename))
             entries.removeAll { $0.id == entry.id }
@@ -101,6 +124,7 @@ final class CaptureHistoryStore {
 
     @discardableResult
     func clear() -> Bool {
+        defer { changes.send() }
         do {
             try removeIfPresent(directory)
             entries.removeAll()

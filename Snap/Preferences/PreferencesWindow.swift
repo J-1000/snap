@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 final class PreferencesWindow: NSWindowController {
     private let prefs = PreferencesManager.shared
@@ -20,8 +21,11 @@ final class PreferencesWindow: NSWindowController {
     private var shortcutErrorLabel: NSTextField!
     private var historyCheckbox: NSButton!
     private var clearHistoryButton: NSButton!
+    private let historyStore: CaptureHistoryStore
+    private var historyObservation: AnyCancellable?
 
-    convenience init() {
+    init(historyStore: CaptureHistoryStore = .shared) {
+        self.historyStore = historyStore
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 690),
             styleMask: [.titled, .closable],
@@ -31,14 +35,17 @@ final class PreferencesWindow: NSWindowController {
         window.title = "Snap Preferences"
         window.center()
         window.isReleasedWhenClosed = false
-        self.init(window: window)
+        super.init(window: window)
         setupUI()
+        historyObservation = historyStore.observeChanges { [weak self] in
+            guard let self else { return }
+            self.historyCheckbox.state = self.historyStore.isEnabled() ? .on : .off
+            self.clearHistoryButton.isEnabled = self.historyStore.canClear
+        }
     }
 
-    override func showWindow(_ sender: Any?) {
-        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
-        super.showWindow(sender)
-    }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
 
     private func setupUI() {
         guard let contentView = window?.contentView else { return }
@@ -164,7 +171,7 @@ final class PreferencesWindow: NSWindowController {
 
         historyCheckbox = makeCheckbox(
             title: "Keep up to 20 recent captures in local history",
-            state: prefs.captureHistoryEnabled,
+            state: historyStore.isEnabled(),
             action: #selector(historyToggled)
         )
         historyCheckbox.toolTip = "Off by default. History is stored only on this Mac."
@@ -172,7 +179,7 @@ final class PreferencesWindow: NSWindowController {
 
         clearHistoryButton = NSButton(title: "Clear Capture History…", target: self, action: #selector(clearHistoryTapped))
         clearHistoryButton.bezelStyle = .rounded
-        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
+        clearHistoryButton.isEnabled = historyStore.canClear
         stack.addArrangedSubview(clearHistoryButton)
         return stack
     }
@@ -320,13 +327,8 @@ final class PreferencesWindow: NSWindowController {
     }
 
     @objc private func historyToggled() {
-        let enabled = historyCheckbox.state == .on
-        prefs.captureHistoryEnabled = enabled
-        if !enabled {
-            clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
-            return
-        }
-        clearHistoryButton.isEnabled = CaptureHistoryStore.shared.canClear
+        prefs.captureHistoryEnabled = historyCheckbox.state == .on
+        historyStore.historyPreferenceChanged()
     }
 
     @objc private func clearHistoryTapped() {
@@ -337,7 +339,7 @@ final class PreferencesWindow: NSWindowController {
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        clearHistoryButton.isEnabled = !CaptureHistoryStore.shared.clear()
+        historyStore.clear()
     }
 
     @objc private func reviewToggled(_ sender: NSButton) {
