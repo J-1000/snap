@@ -80,7 +80,6 @@ final class CaptureHistoryWindowController: NSWindowController {
             entriesStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 8),
             entriesStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -16),
         ])
-        reload()
     }
 
     private func reload() {
@@ -90,7 +89,7 @@ final class CaptureHistoryWindowController: NSWindowController {
         }
 
         clearButton.isEnabled = store.canClear
-        guard PreferencesManager.shared.captureHistoryEnabled else {
+        guard store.isEnabled() else {
             entriesStack.addArrangedSubview(messageLabel(
                 "Capture history is off. Enable it in Preferences to keep up to 20 recent captures."
             ))
@@ -103,7 +102,9 @@ final class CaptureHistoryWindowController: NSWindowController {
         }
 
         for entry in store.entries {
-            entriesStack.addArrangedSubview(makeRow(for: entry))
+            let row = makeRow(for: entry)
+            entriesStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: entriesStack.widthAnchor).isActive = true
         }
     }
 
@@ -123,7 +124,6 @@ final class CaptureHistoryWindowController: NSWindowController {
         row.wantsLayer = true
         row.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         row.layer?.cornerRadius = 8
-        row.widthAnchor.constraint(equalTo: entriesStack.widthAnchor).isActive = true
 
         let thumbnail = NSImageView()
         thumbnail.imageScaling = .scaleProportionallyUpOrDown

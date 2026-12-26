@@ -18,7 +18,7 @@ final class CaptureHistoryStore {
 
     private let directory: URL
     private let maximumEntryCount: Int
-    private let isEnabled: () -> Bool
+    let isEnabled: () -> Bool
     private let reportFailure: (String) -> Void
     private var needsRecovery = false
     private let fileManager: FileManager

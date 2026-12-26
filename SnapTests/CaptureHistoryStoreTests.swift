@@ -51,6 +51,32 @@ final class CaptureHistoryStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.entries.map(\.pixelWidth), [30, 20])
     }
 
+    func testOpeningPopulatedHistoryLaysOutEachThumbnail() throws {
+        let store = CaptureHistoryStore(directory: directory, isEnabled: { true })
+        store.record(makeImage(width: 40, height: 24), scaleFactor: 1)
+        store.record(makeImage(width: 80, height: 48), scaleFactor: 2)
+
+        let controller = CaptureHistoryWindowController(store: store)
+        defer { controller.close() }
+        controller.showWindow(nil)
+        let content = try XCTUnwrap(controller.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+
+        let previews = descendants(of: content, matching: NSImageView.self)
+        XCTAssertEqual(previews.count, 2)
+        for preview in previews {
+            XCTAssertNotNil(preview.image)
+            XCTAssertFalse(preview.frame.isEmpty)
+        }
+    }
+
+    private func descendants<T: NSView>(of view: NSView, matching type: T.Type) -> [T] {
+        view.subviews.flatMap { child in
+            if let match = child as? T { return [match] }
+            return descendants(of: child, matching: type)
+        }
+    }
+
     func testMissingOrCorruptIndexDoesNotRetainUnlistedPNGs() throws {
         let index = directory.appendingPathComponent("index.json")
         for corrupt in [false, true] {
