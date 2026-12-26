@@ -16,8 +16,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var captureHUD: CaptureHUD?
     private var pinnedScreenshotWindows: [UUID: PinnedScreenshotWindow] = [:]
     private var isShowingPermissionAlert = false
-    private var pendingTextCapture = false
-    private var pendingQRCodeCapture = false
+    enum RecognitionMode { case text, qrCode }
+    private var pendingRecognition: RecognitionMode?
+    private var activeRecognitionID: UUID?
     private var delayedCaptureWorkItem: DispatchWorkItem?
     private var isPresentingWindowPicker = false
     private var uiTestingPreferencesWindow: PreferencesWindow?
@@ -52,8 +53,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         captureEngine.onError = { [weak self] error in
             NSLog("Snap capture error: \(error.localizedDescription)")
-            self?.pendingTextCapture = false
-            self?.pendingQRCodeCapture = false
+            self?.pendingRecognition = nil
             if !ScreenCapture.hasScreenRecordingPermission() {
                 self?.presentScreenRecordingPermissionAlert()
             } else {
@@ -62,8 +62,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         captureEngine.onCancel = { [weak self] in
-            self?.pendingTextCapture = false
-            self?.pendingQRCodeCapture = false
+            self?.pendingRecognition = nil
         }
 
         hotKeyManager.onAreaCapture = { [weak self] in
@@ -179,16 +178,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func startTextCapture() {
-        guard !captureEngine.isActive, !isPresentingWindowPicker else { return }
-        cancelDelayedCapture()
-        pendingTextCapture = true
-        captureEngine.startAreaSelection()
+        startRecognition(.text)
     }
 
     func startQRCodeCapture() {
+        startRecognition(.qrCode)
+    }
+
+    private func startRecognition(_ mode: RecognitionMode) {
         guard !captureEngine.isActive, !isPresentingWindowPicker else { return }
         cancelDelayedCapture()
-        pendingQRCodeCapture = true
+        activeRecognitionID = nil
+        pendingRecognition = mode
         captureEngine.startAreaSelection()
     }
 
@@ -231,47 +232,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         delayedCaptureWorkItem = nil
     }
 
-    private func recognizeText(in image: CGImage) {
-        TextRecognizer.recognize(in: image) { [weak self] text in
-            guard let text, !text.isEmpty else {
-                OutputManager.showFailure("No text found")
+    /// Vision can finish out of order or after a copy in another app.
+    func recognitionCompletion(for mode: RecognitionMode) -> @MainActor @Sendable (String?) -> Void {
+        let id = UUID()
+        activeRecognitionID = id
+        let changeCount = capturePasteboard.changeCount
+        return { [weak self] result in
+            guard let self, self.activeRecognitionID == id else { return }
+            self.activeRecognitionID = nil
+            let pasteboard = self.capturePasteboard
+            guard pasteboard.changeCount == changeCount else { return }
+            guard let result, !result.isEmpty else {
+                OutputManager.showFailure(mode == .text ? "No text found" : "No QR code found")
                 return
             }
-            let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
-            if pasteboard.setString(text, forType: .string) {
-                self?.confirm("Text copied to clipboard")
+            if pasteboard.setString(result, forType: .string) {
+                self.confirm(mode == .text ? "Text copied to clipboard" : "QR code payload copied")
             } else {
-                OutputManager.showFailure("Could not copy recognized text")
-            }
-        }
-    }
-
-    private func recognizeQRCode(in image: CGImage) {
-        QRCodeRecognizer.recognize(in: image) { [weak self] payload in
-            guard let payload else {
-                OutputManager.showFailure("No QR code found")
-                return
-            }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            if pasteboard.setString(payload, forType: .string) {
-                self?.confirm("QR code payload copied")
-            } else {
-                OutputManager.showFailure("Could not copy the QR code payload")
+                OutputManager.showFailure(mode == .text ? "Could not copy recognized text" : "Could not copy the QR code payload")
             }
         }
     }
 
     func handleCapturedImage(_ image: CGImage, scaleFactor: CGFloat = 1.0, showUI: Bool = true, selectionRect: NSRect? = nil) {
-        if pendingTextCapture {
-            pendingTextCapture = false
-            recognizeText(in: image)
-            return
-        }
-        if pendingQRCodeCapture {
-            pendingQRCodeCapture = false
-            recognizeQRCode(in: image)
+        activeRecognitionID = nil
+        if let mode = pendingRecognition {
+            pendingRecognition = nil
+            let completion = recognitionCompletion(for: mode)
+            switch mode {
+            case .text: TextRecognizer.recognize(in: image, completion: completion)
+            case .qrCode: QRCodeRecognizer.recognize(in: image, completion: completion)
+            }
             return
         }
         if PreferencesManager.shared.reviewBeforeOutput {

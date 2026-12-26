@@ -156,6 +156,35 @@ final class AppDelegateTests: XCTestCase {
         }
     }
 
+    func testRecognitionPreservesNewerClipboardContents() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate(capturePasteboard: board)
+        for mode in [AppDelegate.RecognitionMode.text, .qrCode] {
+            let finish = delegate.recognitionCompletion(for: mode)
+            board.clearContents()
+            board.setString("Newer copy", forType: .string)
+            let count = board.changeCount
+            finish("Old result")
+            XCTAssertEqual(board.changeCount, count)
+            XCTAssertEqual(board.string(forType: .string), "Newer copy")
+        }
+    }
+
+    func testOnlyLatestRecognitionCanPublishEvenWhenOlderRequestFinishesFirst() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate(capturePasteboard: board)
+        let first = delegate.recognitionCompletion(for: .text)
+        let latest = delegate.recognitionCompletion(for: .qrCode)
+        first("Outdated")
+        XCTAssertNil(board.string(forType: .string))
+        latest("Latest")
+        XCTAssertEqual(board.string(forType: .string), "Latest")
+        first("Late callback")
+        XCTAssertEqual(board.string(forType: .string), "Latest")
+    }
+
     func testHandleCapturedImageCachesLastImageWithoutUI() {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
